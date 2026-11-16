@@ -2,7 +2,15 @@
 import httpx
 import pytest
 
-from app.services.paginas_web import FalloExtractor, NoEsHtml, convertir_markdown, extraer_pagina
+from pathlib import Path
+
+from app.services.paginas_web import (
+    FalloExtractor,
+    FicheroWeb,
+    convertir_fichero,
+    convertir_markdown,
+    extraer_pagina,
+)
 
 PAGINA = {
     "tipo": "html", "url_pedida": "https://s.example/a", "url_final": "https://s.example/a",
@@ -21,13 +29,39 @@ async def test_una_pagina_extraida():
     assert (pagina.titulo, pagina.markdown, pagina.enlaces_no_seguidos) == ("Guía", "# Guía\n\nTexto.", 4)
 
 
-async def test_una_url_que_no_es_html_se_indica_aparte():
-    with pytest.raises(NoEsHtml) as error:
-        await extraer_pagina("https://s.example/d", responde(415, {
-            "codigo": "no-es-html", "detalle": "x", "content_type": "application/pdf",
-            "url_final": "https://s.example/d.pdf",
+async def test_un_documento_llega_con_sus_bytes_y_su_extension():
+    def responde_pdf(_peticion):
+        return httpx.Response(200, content=b"%PDF-1.4", headers={
+            "content-type": "application/pdf", "x-extractor-tipo": "fichero", "x-extension": "pdf",
+            "x-url-final": "https://s.example/a%C3%B1o/d.pdf", "x-redirecciones": "1",
+        })
+
+    fichero = await extraer_pagina("https://s.example/d", httpx.MockTransport(responde_pdf))
+
+    assert fichero == FicheroWeb(url_final="https://s.example/año/d.pdf", extension="pdf", contenido=b"%PDF-1.4")
+
+
+async def test_un_tipo_que_no_se_indexa_es_un_fallo_con_su_explicacion():
+    with pytest.raises(FalloExtractor, match="video/mp4"):
+        await extraer_pagina("https://s.example/v", responde(415, {
+            "codigo": "tipo-no-soportado", "detalle": "La URL no devuelve ... sino 'video/mp4'.",
+            "content_type": "video/mp4", "url_final": "https://s.example/v",
         }))
-    assert (error.value.url_final, error.value.content_type) == ("https://s.example/d.pdf", "application/pdf")
+
+
+def test_un_documento_se_convierte_desde_un_temporal_con_su_extension_que_luego_se_borra():
+    vistos = []
+
+    class Convertidor:
+        def convert(self, ruta):
+            vistos.append((ruta, ruta.suffix, ruta.read_bytes()))
+            return type("Resultado", (), {"document": "doc"})()
+
+    documento = convertir_fichero(Convertidor(), FicheroWeb("https://s.example/d.pdf", "pdf", b"%PDF-1.4"))
+
+    [(ruta, sufijo, contenido)] = vistos
+    assert (documento, sufijo, contenido) == ("doc", ".pdf", b"%PDF-1.4")
+    assert isinstance(ruta, Path) and not ruta.exists()
 
 
 async def test_un_error_del_extractor_trae_su_explicacion():

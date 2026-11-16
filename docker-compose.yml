@@ -93,8 +93,9 @@ services:
       extractor-web:
         condition: service_started
 
-  # Lee UNA pagina web y devuelve su contenido principal. Es el unico servicio
-  # que sale a internet con direcciones que escribe el usuario, asi que esta
+  # Lee UNA pagina web y devuelve su contenido principal, o los bytes si la URL
+  # es un documento (PDF, DOCX). Es el unico servicio que sale a internet con
+  # direcciones que escribe el usuario, asi que esta
   # aislado: sin puertos en el host, sin volumenes, y solo en la red `salida`,
   # desde la que no se alcanzan Qdrant, Redis ni la API. Solo lo llama el
   # worker. Ademas rechaza por su cuenta cualquier destino con IP interna.
@@ -105,6 +106,10 @@ services:
       EXTRACTOR_TIEMPO_S: ${EXTRACTOR_TIEMPO_S:-15}
       EXTRACTOR_MAX_BYTES: ${EXTRACTOR_MAX_BYTES:-10485760}
       EXTRACTOR_MAX_REDIRECCIONES: ${EXTRACTOR_MAX_REDIRECCIONES:-5}
+      # Una URL que es un documento (PDF, DOCX) se entrega tal cual: mismo
+      # limite que las subidas (APP_UPLOAD_MAX_BYTES) y mas tiempo.
+      EXTRACTOR_MAX_BYTES_FICHERO: ${EXTRACTOR_MAX_BYTES_FICHERO:-52428800}
+      EXTRACTOR_TIEMPO_FICHERO_S: ${EXTRACTOR_TIEMPO_FICHERO_S:-120}
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

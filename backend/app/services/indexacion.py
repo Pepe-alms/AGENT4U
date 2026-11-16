@@ -19,6 +19,7 @@ from app.core.config import get_settings
 from app.rag.vectorization import borrar_por_documento, embed_texts, normalize_text, solapes_por_documento
 from app.services import contenidos
 from app.services.huellas import hash_texto_normalizado
+from app.services.paginas_web import es_url
 
 
 def registrar_documento(db: Session, origen: str, nombre: str, tipo: str,
@@ -66,8 +67,9 @@ def indexar_documento(doc_id: int, *, file_path: str, converter, chunker,
     `comprobar_duplicados=False` se salta los dos niveles: para reindexar lo
     que ya estaba, o cuando el usuario ya ha decidido conservarlo.
 
-    `documento`: un DoclingDocument ya convertido (el Markdown de una pagina
-    web), que se usa en vez de convertir `file_path`. `excluir`: un documento
+    `documento`: un DoclingDocument ya convertido (una URL leida con el
+    extractor-web), que se usa en vez de convertir `file_path`; una URL sin
+    el no se convierte, falla. `excluir`: un documento
     que no cuenta en la deduplicacion, el que esta version va a sustituir.
 
     Cada escritura de estado abre su propia sesion: esto corre en un hilo que
@@ -90,6 +92,11 @@ def indexar_documento(doc_id: int, *, file_path: str, converter, chunker,
         if documento is None and desde_json:
             documento = contenidos.cargar_documento(doc_id)
         if documento is None:
+            if es_url(file_path):
+                # Docling descargaria la URL desde aqui, un proceso con acceso
+                # a la red interna. Las URL se leen con el extractor-web
+                # (paginas_web.leer_url) y llegan ya convertidas.
+                raise ValueError("Una URL no se convierte aqui: se lee con el extractor-web.")
             documento = converter.convert(file_path).document
 
         huella = hash_texto_normalizado(documento)

@@ -4,7 +4,7 @@ import pytest
 
 from app import main
 from app.descarga import Descarga
-from app.errores import DestinoProhibido, NoEsHtml
+from app.errores import DestinoProhibido, TipoNoSoportado
 from tests.conftest import PAGINA
 
 
@@ -31,10 +31,29 @@ async def test_devuelve_la_pagina_extraida(cliente, monkeypatch):
     assert (cuerpo["enlaces_no_seguidos"], cuerpo["redirecciones"], cuerpo["bytes"]) == (2, 1, len(PAGINA))
 
 
+async def test_un_documento_se_entrega_tal_cual_con_sus_cabeceras(cliente, monkeypatch):
+    async def descarga_falsa(url, ajustes):
+        return Descarga(url_final="https://sitio.example/año/a.pdf", contenido=b"%PDF-1.4", redirecciones=2,
+                        tipo="application/pdf", extension="pdf")
+
+    monkeypatch.setattr(main, "descargar", descarga_falsa)
+
+    async with cliente:
+        respuesta = await cliente.post("/extraer", json={"url": "https://sitio.example/a"})
+
+    assert respuesta.status_code == 200
+    assert respuesta.content == b"%PDF-1.4"
+    assert respuesta.headers["content-type"] == "application/pdf"
+    assert respuesta.headers["x-extractor-tipo"] == "fichero"
+    assert respuesta.headers["x-extension"] == "pdf"
+    assert respuesta.headers["x-url-final"] == "https://sitio.example/a%C3%B1o/a.pdf"
+    assert respuesta.headers["x-redirecciones"] == "2"
+
+
 @pytest.mark.parametrize("error, estado, extra", [
     (DestinoProhibido("interno"), 403, {}),
-    (NoEsHtml("pdf", content_type="application/pdf", url_final="https://s.example/a.pdf"), 415,
-     {"content_type": "application/pdf", "url_final": "https://s.example/a.pdf"}),
+    (TipoNoSoportado("video", content_type="video/mp4", url_final="https://s.example/a.mp4"), 415,
+     {"content_type": "video/mp4", "url_final": "https://s.example/a.mp4"}),
 ])
 async def test_cada_error_sale_con_su_codigo_y_su_cuerpo(cliente, monkeypatch, error, estado, extra):
     async def falla(url, ajustes):

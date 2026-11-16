@@ -1,15 +1,19 @@
 """extractor-web: lee UNA pagina web y devuelve su contenido principal.
 
 Lo llama el worker del backend al indexar documentos de tipo url. No sigue
-enlaces, no rastrea el sitio y no ejecuta JavaScript.
+enlaces, no rastrea el sitio y no ejecuta JavaScript. Si la URL es un documento
+(un PDF, un DOCX) lo entrega tal cual, para que el backend lo convierta como un
+fichero subido: asi ninguna descarga de una URL del usuario sale de un
+contenedor con acceso a la red interna.
 """
 
 import datetime
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
@@ -55,18 +59,38 @@ async def health() -> dict:
     "/extraer",
     response_model=PaginaExtraida,
     responses={
+        200: {
+            "description": (
+                "Una pagina HTML: JSON con su contenido principal. Un documento (PDF, DOCX, PPTX, Markdown): "
+                "sus bytes tal cual, con su Content-Type y las cabeceras X-Extractor-Tipo: fichero, "
+                "X-Extension, X-Url-Final y X-Redirecciones."
+            ),
+            "content": {"application/pdf": {}, "application/octet-stream": {}},
+        },
         400: {"model": ErrorOut, "description": "url-invalida: no es http/https o esta mal formada."},
         403: {"model": ErrorOut, "description": "destino-prohibido: apunta (o redirige) a una IP interna o reservada."},
-        413: {"model": ErrorOut, "description": "demasiado-grande: supera EXTRACTOR_MAX_BYTES."},
-        415: {"model": ErrorOut, "description": "no-es-html: trae content_type y url_final; se puede tratar por otro camino."},
+        413: {"model": ErrorOut, "description": "demasiado-grande: supera EXTRACTOR_MAX_BYTES (o _FICHERO)."},
+        415: {"model": ErrorOut, "description": "tipo-no-soportado: ni HTML ni un documento; trae content_type."},
         422: {"model": ErrorOut, "description": "sin-contenido: vacia o depende de JavaScript."},
         502: {"model": ErrorOut, "description": "error-origen (con estado_origen) o demasiadas-redirecciones."},
-        504: {"model": ErrorOut, "description": "tiempo-agotado: supera EXTRACTOR_TIEMPO_S."},
+        504: {"model": ErrorOut, "description": "tiempo-agotado: supera EXTRACTOR_TIEMPO_S (o _FICHERO_S)."},
     },
 )
-async def extraer_pagina(peticion: PeticionExtraer) -> PaginaExtraida:
+async def extraer_pagina(peticion: PeticionExtraer) -> PaginaExtraida | Response:
     ajustes = get_settings()
     descarga = await descargar(peticion.url, ajustes)
+    if descarga.extension is not None:
+        return Response(
+            content=descarga.contenido,
+            media_type=descarga.tipo,
+            headers={
+                "X-Extractor-Tipo": "fichero",
+                "X-Extension": descarga.extension,
+                # Las cabeceras son ASCII: la URL va con sus caracteres escapados.
+                "X-Url-Final": quote(descarga.url_final, safe=":/?#[]@!$&'()*+,;=%~"),
+                "X-Redirecciones": str(descarga.redirecciones),
+            },
+        )
     # trafilatura es sincrono y con paginas grandes tarda: fuera del event loop.
     resultado = await run_in_threadpool(
         extraer, descarga.contenido, descarga.url_final, ajustes.min_caracteres, descarga.charset,

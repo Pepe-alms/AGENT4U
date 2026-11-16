@@ -3,6 +3,7 @@ actualizaciones y deduplicacion. El extractor se sustituye por una funcion que
 devuelve lo que cada test necesite; Qdrant es el de verdad, en memoria, y el
 Markdown lo convierte Docling de verdad (sin modelos: el formato MD no los usa).
 """
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -15,7 +16,8 @@ from app.db.crud import document as document_crud
 from app.rag.vectorization import COLLECTION_NAME
 from app.services import contenidos
 from app.services.cola_port import ColaEnMemoria
-from app.services.paginas_web import FalloExtractor, NoEsHtml, PaginaWeb
+from app.services import paginas_web
+from app.services.paginas_web import FalloExtractor, FicheroWeb, PaginaWeb
 from tests.conftest import FakeDocumento, hacer_chunk, texto_largo
 
 pytestmark = pytest.mark.filterwarnings("ignore:Payload indexes have no effect")
@@ -32,17 +34,22 @@ class ChunkerPorParrafos:
 
 
 class Convertidor:
-    """Docling de verdad para el Markdown de las paginas; para una URL que no
-    es HTML, un documento falso, y anota que se le pidio."""
+    """Docling de verdad para el Markdown de las paginas. Para un fichero, un
+    documento falso, y anota que se le pidio: su ruta, su extension y lo que
+    contenia."""
 
     def __init__(self):
         self.real = DocumentConverter()
-        self.urls: list[str] = []
+        self.ficheros: list[tuple[str, str, bytes]] = []
+        self.falla = False
 
     def convert(self, fuente):
-        if isinstance(fuente, str):
-            self.urls.append(fuente)
-            return SimpleNamespace(document=FakeDocumento(fuente))
+        if isinstance(fuente, (str, Path)):
+            ruta = Path(fuente)
+            self.ficheros.append((str(fuente), ruta.suffix, ruta.read_bytes()))
+            if self.falla:
+                raise RuntimeError("PDF corrupto")
+            return SimpleNamespace(document=FakeDocumento(ruta.name))
         return self.real.convert(fuente)
 
 
@@ -65,7 +72,7 @@ def entorno(monkeypatch, dense_embedder, sparse_embedder):
             raise respuesta
         return respuesta
 
-    monkeypatch.setattr(jobs, "extraer_pagina", extractor_falso)
+    monkeypatch.setattr(paginas_web, "extraer_pagina", extractor_falso)
     convertidor = Convertidor()
     ctx = {"converter": convertidor, "chunker": ChunkerPorParrafos(), "dense_embedder": dense_embedder,
            "sparse_embedder": sparse_embedder, "qdrant": qdrant}
@@ -126,15 +133,51 @@ async def test_si_el_extractor_falla_queda_en_error_con_su_explicacion(db, entor
     assert "JavaScript" in doc.error_message
 
 
-async def test_una_url_que_no_es_html_sigue_por_docling_como_hasta_ahora(db, entorno, documentos_frescos):
-    entorno.paginas[URL] = NoEsHtml("https://www.boe.es/boe/dias/2026/10/06/pdfs/BOE-A-2026-20742.pdf", "application/pdf")
+PDF = "https://www.boe.es/boe/dias/2026/10/06/pdfs/BOE-A-2026-20742.pdf"
+
+
+async def test_un_pdf_por_url_lo_descarga_el_extractor_y_se_convierte_como_un_fichero(
+        db, entorno, documentos_frescos):
+    entorno.paginas[URL] = FicheroWeb(url_final=PDF, extension="pdf", contenido=b"%PDF-1.4 real decreto")
 
     await indexar(db, entorno)
 
-    assert entorno.convertidor.urls == [URL]
+    # Docling recibe un fichero local con sus bytes, nunca la URL.
+    [(ruta, sufijo, contenido)] = entorno.convertidor.ficheros
+    assert not ruta.startswith("http") and not Path(ruta).exists()
+    assert (sufijo, contenido) == (".pdf", b"%PDF-1.4 real decreto")
     [doc] = documentos_frescos()
     assert doc.state == "indexado"
     assert (doc.alcance, doc.enlaces_no_seguidos) == ("una-pagina", None)
+    # Un documento no trae titulo: se queda con el nombre que le dio la API.
+    assert doc.name == "www.boe.es/diario_boe"
+    [punto], _ = entorno.qdrant.scroll(COLLECTION_NAME, limit=1, with_payload=True)
+    assert punto.payload["origen"] == PDF
+
+
+async def test_un_pdf_por_url_que_docling_no_puede_abrir_queda_en_error(db, entorno, documentos_frescos):
+    entorno.paginas[URL] = FicheroWeb(url_final=PDF, extension="pdf", contenido=b"no es un pdf")
+    entorno.convertidor.falla = True
+
+    with pytest.raises(RuntimeError):
+        await indexar(db, entorno)
+
+    [doc] = documentos_frescos()
+    assert doc.state == "error"
+    assert "PDF corrupto" in doc.error_message
+
+
+def test_indexar_una_url_sin_pasar_por_el_extractor_falla_sin_descargarla(db, entorno, documentos_frescos):
+    from app.services.indexacion import indexar_documento
+
+    doc = document_crud.crear_documento(db, URL, "boe", "url", None)
+
+    with pytest.raises(ValueError, match="extractor"):
+        indexar_documento(doc.id, file_path=URL, **{
+            k: entorno.ctx[k] for k in ("converter", "chunker", "dense_embedder", "sparse_embedder", "qdrant")})
+
+    assert entorno.convertidor.ficheros == []
+    assert documentos_frescos()[0].state == "error"
 
 
 async def test_actualizar_una_url_sin_cambios_no_hace_nada_y_lo_dice(db, entorno, documentos_frescos):

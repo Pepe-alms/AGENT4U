@@ -19,7 +19,7 @@ from app.db.session import SessionLocal
 from app.services import contenidos, document_service
 from app.services.huellas import hash_texto_normalizado
 from app.services.indexacion import indexar_documento
-from app.services.paginas_web import FalloExtractor, NoEsHtml, convertir_markdown, extraer_pagina
+from app.services.paginas_web import FalloExtractor, leer_url
 from app.services.urls import MARCA_VERSION, url_de_origen
 
 logger = logging.getLogger(__name__)
@@ -47,17 +47,13 @@ async def indexar_job(
         es_url = doc.type == "url"
 
     documento = None
-    origen = file_path
+    # Una URL nunca llega a Docling como URL: la descarga el extractor.
+    origen = url_de_origen(file_path) if es_url else file_path
     if es_url and not resolucion:
-        # Una pagina web: su contenido principal sale del extractor. Si no es
-        # HTML (un PDF), se convierte con Docling como hasta ahora.
-        pagina = await _leer_pagina(doc_id, url_de_origen(file_path), job_id, reemplaza, ctx)
-        if pagina is _TERMINADO:
+        leida = await _leer_url(doc_id, origen, job_id, reemplaza, ctx)
+        if leida is _TERMINADO:
             return
-        if pagina is not None:
-            documento, origen = pagina
-        else:
-            origen = url_de_origen(file_path)
+        documento, origen = leida
 
     await asyncio.to_thread(
         indexar_documento,
@@ -86,39 +82,45 @@ async def indexar_job(
         await asyncio.to_thread(_quitar_marca_de_version, doc_id)
 
 
-# Lo que devuelve _leer_pagina cuando el trabajo ya ha terminado (error o sin
+# Lo que devuelve _leer_url cuando el trabajo ya ha terminado (error o sin
 # cambios) y no hay nada que indexar.
 _TERMINADO = object()
 
 
-async def _leer_pagina(doc_id: int, url: str, job_id: str, reemplaza: int | None, ctx: dict):
-    """Pide la pagina al extractor y deja el documento listo para indexarla.
+async def _leer_url(doc_id: int, url: str, job_id: str, reemplaza: int | None, ctx: dict):
+    """Pide la URL al extractor, la convierte y deja el documento listo.
 
-    Devuelve (DoclingDocument, url_final) si hay que indexar ese Markdown,
-    None si la URL no es HTML (y se sigue por Docling), o _TERMINADO si ya no
-    hay nada que hacer: el extractor fallo (el documento queda en error) o es
-    una actualizacion y el contenido no ha cambiado.
+    Una pagina HTML llega como su contenido principal en Markdown; un
+    documento (un PDF, un DOCX), como sus bytes, que se convierten como un
+    fichero subido. Devuelve (DoclingDocument, url_final), o _TERMINADO si ya
+    no hay nada que hacer: el extractor fallo (el documento queda en error) o
+    es una actualizacion y el contenido no ha cambiado.
     """
     try:
-        pagina = await extraer_pagina(url)
-    except NoEsHtml:
-        _anotar_alcance(doc_id, enlaces_no_seguidos=None)
-        return None
+        leida = await leer_url(url, ctx["converter"])
     except FalloExtractor as e:
-        with SessionLocal() as sesion:
-            doc = sesion.get(Document, doc_id)
-            if doc is not None:
-                document_crud.marcar_error(sesion, doc, str(e))
+        _marcar_error(doc_id, str(e))
+        return _TERMINADO
+    except Exception as e:
+        # Un PDF que Docling no puede abrir, por ejemplo. Como en
+        # indexar_documento: queda en error y la excepcion sigue su camino.
+        _marcar_error(doc_id, f"No se pudo convertir el documento: {e}")
+        raise
+
+    if reemplaza is not None and await asyncio.to_thread(_sin_cambios, doc_id, reemplaza, job_id, leida.documento):
         return _TERMINADO
 
-    documento = await asyncio.to_thread(convertir_markdown, ctx["converter"], pagina.markdown, pagina.titulo)
+    # El nombre de una pagina es su titulo, no el final de la URL. Un
+    # documento no trae titulo y se queda con el que tenia.
+    _anotar_alcance(doc_id, enlaces_no_seguidos=leida.enlaces_no_seguidos, nombre=leida.titulo)
+    return leida.documento, leida.url_final
 
-    if reemplaza is not None and await asyncio.to_thread(_sin_cambios, doc_id, reemplaza, job_id, documento):
-        return _TERMINADO
 
-    # El nombre del documento es el titulo de la pagina, no el final de la URL.
-    _anotar_alcance(doc_id, enlaces_no_seguidos=pagina.enlaces_no_seguidos, nombre=pagina.titulo)
-    return documento, pagina.url_final
+def _marcar_error(doc_id: int, mensaje: str) -> None:
+    with SessionLocal() as sesion:
+        doc = sesion.get(Document, doc_id)
+        if doc is not None:
+            document_crud.marcar_error(sesion, doc, mensaje)
 
 
 def _anotar_alcance(doc_id: int, *, enlaces_no_seguidos: int | None, nombre: str | None = None) -> None:

@@ -12,6 +12,11 @@ class Settings(BaseSettings):
     tiempo_s: float = 15.0
     # Tamaño maximo de la respuesta. Se corta al pasarlo, sin descargar el resto.
     max_bytes: int = 10 * 1024 * 1024
+    # Lo que no es HTML (un PDF, un DOCX) se entrega tal cual para que el
+    # backend lo convierta como un fichero subido: mismo limite que las subidas
+    # (APP_UPLOAD_MAX_BYTES) y mas tiempo, que un PDF de 50 MB no baja en 15 s.
+    max_bytes_fichero: int = 50 * 1024 * 1024
+    tiempo_fichero_s: float = 120.0
     # Saltos de redireccion que se siguen; cada uno se valida como la URL original.
     max_redirecciones: int = 5
     # Por debajo de esto, lo extraido no se considera contenido util: suele ser

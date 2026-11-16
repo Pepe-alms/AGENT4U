@@ -1,12 +1,20 @@
-"""Cliente del microservicio extractor-web.
+"""Cliente del microservicio extractor-web, y la lectura de una URL.
 
-El worker le pide una pagina y recibe su contenido principal en Markdown, que
-despues se convierte con Docling para pasar por el camino unico de indexacion
-(troceado, contenido guardado, huellas y deduplicacion) como cualquier fichero.
+El backend nunca descarga una URL del usuario: se la pide al extractor, que
+vive aislado de la red interna. Recibe el contenido principal de una pagina en
+Markdown, o los bytes de un documento (un PDF, un DOCX). Los dos se convierten
+con Docling para pasar por el camino unico de indexacion (troceado, contenido
+guardado, huellas y deduplicacion) como cualquier fichero.
+
+`leer_url` es la entrada comun del worker y de los scripts de mantenimiento.
 """
 
+import asyncio
+import tempfile
 from dataclasses import dataclass
 from io import BytesIO
+from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 
@@ -21,22 +29,32 @@ class PaginaWeb:
     enlaces_no_seguidos: int
 
 
-class NoEsHtml(Exception):
-    """La URL no es una pagina HTML (un PDF, un DOCX): se trata por el camino
-    de siempre, convirtiendola con Docling."""
+@dataclass(frozen=True)
+class FicheroWeb:
+    """Una URL que es un documento: sus bytes, tal cual los bajo el extractor."""
 
-    def __init__(self, url_final: str, content_type: str):
-        self.url_final = url_final
-        self.content_type = content_type
-        super().__init__(f"La URL no es HTML sino '{content_type}'.")
+    url_final: str
+    extension: str
+    contenido: bytes
+
+
+@dataclass(frozen=True)
+class UrlLeida:
+    """Lo que hace falta para indexar una URL."""
+
+    documento: object  # DoclingDocument
+    url_final: str
+    # Solo las paginas HTML: un documento no trae titulo ni enlaces contados.
+    titulo: str | None
+    enlaces_no_seguidos: int | None
 
 
 class FalloExtractor(Exception):
-    """El extractor no pudo leer la pagina, o no responde. El mensaje es para
-    el usuario: acaba en el error del documento."""
+    """El extractor no pudo leer la URL, o no responde. El mensaje es para el
+    usuario: acaba en el error del documento."""
 
 
-async def extraer_pagina(url: str, transporte: httpx.AsyncBaseTransport | None = None) -> PaginaWeb:
+async def extraer_pagina(url: str, transporte: httpx.AsyncBaseTransport | None = None) -> PaginaWeb | FicheroWeb:
     ajustes = get_settings()
     try:
         async with httpx.AsyncClient(
@@ -53,6 +71,12 @@ async def extraer_pagina(url: str, transporte: httpx.AsyncBaseTransport | None =
             "¿Esta arrancado?"
         ) from e
 
+    if respuesta.status_code == 200 and respuesta.headers.get("x-extractor-tipo") == "fichero":
+        return FicheroWeb(
+            url_final=unquote(respuesta.headers.get("x-url-final", url)),
+            extension=respuesta.headers["x-extension"],
+            contenido=respuesta.content,
+        )
     try:
         cuerpo = respuesta.json()
     except ValueError:
@@ -64,8 +88,6 @@ async def extraer_pagina(url: str, transporte: httpx.AsyncBaseTransport | None =
             markdown=cuerpo["markdown"],
             enlaces_no_seguidos=cuerpo["enlaces_no_seguidos"],
         )
-    if cuerpo.get("codigo") == "no-es-html":
-        raise NoEsHtml(cuerpo.get("url_final", url), cuerpo.get("content_type", ""))
     # El detalle del extractor ya esta escrito para el usuario ("La pagina
     # respondio con un error 404", "...necesitar JavaScript...").
     raise FalloExtractor(cuerpo.get("detalle") or f"El extractor fallo con el codigo {respuesta.status_code}.")
@@ -80,3 +102,28 @@ def convertir_markdown(converter, markdown: str, nombre: str):
     seguro = nombre.replace("/", "-").replace("\\", "-")[:100] or "pagina"
     flujo = DocumentStream(name=f"{seguro}.md", stream=BytesIO(markdown.encode("utf-8")))
     return converter.convert(flujo).document
+
+
+def convertir_fichero(converter, fichero: FicheroWeb):
+    """Los bytes de un documento, guardados en un temporal con su extension y
+    convertidos como un fichero subido. El temporal se borra al terminar."""
+    with tempfile.TemporaryDirectory(prefix="agent4u-url-") as carpeta:
+        ruta = Path(carpeta) / f"documento.{fichero.extension}"
+        ruta.write_bytes(fichero.contenido)
+        return converter.convert(ruta).document
+
+
+async def leer_url(url: str, converter) -> UrlLeida:
+    """Pide la URL al extractor y la convierte con Docling. La conversion,
+    sincrona y lenta con un PDF, va en un hilo. Lanza FalloExtractor si el
+    extractor no pudo leerla."""
+    leido = await extraer_pagina(url)
+    if isinstance(leido, FicheroWeb):
+        documento = await asyncio.to_thread(convertir_fichero, converter, leido)
+        return UrlLeida(documento, leido.url_final, titulo=None, enlaces_no_seguidos=None)
+    documento = await asyncio.to_thread(convertir_markdown, converter, leido.markdown, leido.titulo)
+    return UrlLeida(documento, leido.url_final, titulo=leido.titulo, enlaces_no_seguidos=leido.enlaces_no_seguidos)
+
+
+def es_url(ruta: str) -> bool:
+    return ruta.startswith(("http://", "https://"))

@@ -59,7 +59,7 @@ flowchart LR
         API -->|"encola el trabajo"| REDIS[("Redis")]
         REDIS -->|"ARQ"| WORKER["Worker: Docling + fastembed"]
         WORKER --> QDRANT[("Qdrant")]
-        WORKER -->|"URL"| EXTRACTOR["extractor-web: trafilatura, una sola pagina"]
+        WORKER -->|"URL"| EXTRACTOR["extractor-web: trafilatura, una sola pagina (o un PDF/DOCX)"]
         EXTRACTOR -.->|"red salida"| WEB(("Internet"))
     end
 
@@ -85,7 +85,7 @@ El endpoint `POST /indexar*` responde `202` en cuanto el trabajo queda en la col
 | Gestión de dependencias | uv | Hecho |
 | Gateway | GraphQL (Strawberry) + FastAPI, único punto de entrada del frontend | Hecho |
 | Cola de indexación | Redis + ARQ, worker en proceso aparte | Hecho |
-| Ingesta / parsing | Docling — PDF/DOCX con estructura, también URLs que no son HTML (PDF, DOCX) | Hecho |
+| Ingesta / parsing | Docling — PDF/DOCX con estructura, también los de una URL, que descarga el `extractor-web` | Hecho |
 | Ingesta / parsing | Trafilatura, en el microservicio `extractor-web` — solo el contenido principal de cada página web, sin menús ni pies; lee una sola página, no sigue enlaces | Hecho |
 | Chunking | Docling `HybridChunker` + tokenizer de e5-large | Hecho |
 | Embeddings densos | fastembed — `intfloat/multilingual-e5-large` (1024 dim) | Hecho |
@@ -141,9 +141,9 @@ Agent4U/
 │   └── uv.lock
 ├── extractor-web/
 │   ├── app/
-│   │   ├── main.py                # POST /extraer: una pagina -> su contenido principal en Markdown
+│   │   ├── main.py                # POST /extraer: una pagina -> su contenido principal en Markdown; un PDF/DOCX -> sus bytes
 │   │   ├── seguridad.py           # solo http(s) y solo IP publicas, tambien en cada redireccion
-│   │   ├── descarga.py            # limites de tiempo, tamaño y redirecciones (EXTRACTOR_*)
+│   │   ├── descarga.py            # limites de tiempo, tamaño y redirecciones (EXTRACTOR_*); paginas y PDF/DOCX
 │   │   └── extraccion.py          # trafilatura: Markdown, titulo y enlaces no seguidos
 │   ├── tests/                     # sin red: DNS y HTTP sustituidos por dobles
 │   ├── Dockerfile

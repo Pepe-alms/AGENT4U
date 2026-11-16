@@ -10,8 +10,8 @@ from app.errores import (
     DemasiadoGrande,
     DestinoProhibido,
     ErrorOrigen,
-    NoEsHtml,
     TiempoAgotado,
+    TipoNoSoportado,
 )
 from tests.conftest import PAGINA, PUBLICA, resolvedor
 
@@ -111,14 +111,74 @@ async def test_si_tarda_mas_que_el_limite_se_corta(ajustes):
         await descargar("https://sitio.example/l", ajustes, resolvedor({}), httpx.MockTransport(lento))
 
 
-async def test_un_pdf_se_indica_como_no_html_con_su_tipo_y_url_final(ajustes):
-    with pytest.raises(NoEsHtml) as error:
-        await descargar("https://sitio.example/doc", ajustes, resolvedor({}), transporte({
-            "sitio.example/doc": redirige("/doc.pdf"),
-            "sitio.example/doc.pdf": httpx.Response(200, content=b"%PDF-1.4", headers={"content-type": "application/pdf"}),
+def pdf(cuerpo: bytes = b"%PDF-1.4 contenido", **cabeceras) -> httpx.Response:
+    return httpx.Response(200, content=cuerpo, headers={"content-type": "application/pdf", **cabeceras})
+
+
+async def test_un_pdf_se_descarga_tal_cual_con_su_tipo_y_su_url_final(ajustes):
+    descarga = await descargar("https://sitio.example/doc", ajustes, resolvedor({}), transporte({
+        "sitio.example/doc": redirige("/doc.pdf"),
+        "sitio.example/doc.pdf": pdf(),
+    }))
+
+    assert (descarga.tipo, descarga.extension) == ("application/pdf", "pdf")
+    assert (descarga.url_final, descarga.contenido) == ("https://sitio.example/doc.pdf", b"%PDF-1.4 contenido")
+
+
+async def test_un_pdf_que_redirige_a_una_ip_interna_se_rechaza_sin_conectarse_a_ella(ajustes):
+    vistas = []
+    with pytest.raises(DestinoProhibido):
+        await descargar("https://sitio.example/doc.pdf", ajustes, resolvedor({}), transporte({
+            "sitio.example/doc.pdf": redirige("http://10.0.0.5/interno.pdf"),
+            "10.0.0.5/interno.pdf": pdf(),
+        }, vistas))
+
+    assert [p.headers["host"] for p in vistas] == ["sitio.example"]
+
+
+async def test_un_documento_tiene_su_propio_limite_de_tamano(ajustes):
+    """Mayor que el de las paginas (50_000 en estos ajustes), y tambien se aplica."""
+    ajustes.max_bytes_fichero = 120_000
+    grande = b"x" * 80_000
+
+    descarga = await descargar("https://sitio.example/a.pdf", ajustes, resolvedor({}),
+                               transporte({"sitio.example/a.pdf": pdf(grande)}))
+    assert len(descarga.contenido) == 80_000
+
+    with pytest.raises(DemasiadoGrande):
+        await descargar("https://sitio.example/b.pdf", ajustes, resolvedor({}),
+                        transporte({"sitio.example/b.pdf": pdf(b"x" * 130_000)}))
+    with pytest.raises(DemasiadoGrande):
+        await descargar("https://sitio.example/a.html", ajustes, resolvedor({}),
+                        transporte({"sitio.example/a.html": html(grande)}))
+
+
+async def test_un_documento_tiene_su_propio_tiempo_limite(ajustes):
+    ajustes.tiempo_s, ajustes.tiempo_fichero_s = 0.2, 1.0
+
+    async def cuerpo_lento():
+        await asyncio.sleep(0.4)
+        yield b"%PDF-1.4"
+
+    async def lento(_peticion):
+        return pdf(cuerpo_lento())
+
+    # Una pagina se cortaria a los 0,2 s; un documento tiene hasta 1 s.
+    descarga = await descargar("https://sitio.example/a.pdf", ajustes, resolvedor({}), httpx.MockTransport(lento))
+    assert descarga.contenido == b"%PDF-1.4"
+
+    ajustes.tiempo_fichero_s = 0.3
+    with pytest.raises(TiempoAgotado):
+        await descargar("https://sitio.example/a.pdf", ajustes, resolvedor({}), httpx.MockTransport(lento))
+
+
+async def test_lo_que_no_es_html_ni_un_documento_se_rechaza_sin_descargarlo(ajustes):
+    with pytest.raises(TipoNoSoportado) as error:
+        await descargar("https://sitio.example/v", ajustes, resolvedor({}), transporte({
+            "sitio.example/v": httpx.Response(200, content=b"...", headers={"content-type": "video/mp4"}),
         }))
 
-    assert error.value.extra == {"content_type": "application/pdf", "url_final": "https://sitio.example/doc.pdf"}
+    assert error.value.extra == {"content_type": "video/mp4", "url_final": "https://sitio.example/v"}
 
 
 async def test_un_error_del_origen_dice_su_codigo(ajustes):

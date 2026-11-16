@@ -23,10 +23,10 @@ class DemasiadoGrande(ErrorExtraccion):
     estado, codigo = 413, "demasiado-grande"
 
 
-class NoEsHtml(ErrorExtraccion):
-    """No es un fallo: el que llama puede tratarla por otro camino (un PDF)."""
+class TipoNoSoportado(ErrorExtraccion):
+    """Ni HTML ni un fichero de los que se indexan (una imagen, un video)."""
 
-    estado, codigo = 415, "no-es-html"
+    estado, codigo = 415, "tipo-no-soportado"
 
 
 class SinContenido(ErrorExtraccion):
