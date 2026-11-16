@@ -118,3 +118,54 @@ def test_no_reindexa_duplicados_ni_pendientes_de_decision(db, entorno, documento
     assert {d.name: d.state for d in documentos_frescos()} == {
         "a.pdf": "indexado", "a.docx": "duplicado", "a-v2.pdf": "pendiente-decision",
     }
+
+
+URL = "https://s.example/guia"
+
+
+def extractor_falso(monkeypatch, paginas: dict):
+    """Sustituye al extractor-web; anota que URL se le pidio."""
+    from app.services import paginas_web
+
+    pedidas: list[str] = []
+
+    async def extraer(url):
+        pedidas.append(url)
+        respuesta = paginas[url]
+        if isinstance(respuesta, Exception):
+            raise respuesta
+        return respuesta
+
+    monkeypatch.setattr(paginas_web, "extraer_pagina", extraer)
+    return pedidas
+
+
+def test_las_url_se_leen_con_el_extractor_y_nunca_las_descarga_docling(db, entorno, monkeypatch, documentos_frescos):
+    from app.services.paginas_web import FalloExtractor, PaginaWeb
+
+    convertidos: list = []
+
+    class ConverterQueAnota:
+        def convert(self, fuente):
+            convertidos.append(fuente)
+            from tests.conftest import FakeDocumento
+            return SimpleNamespace(document=FakeDocumento(str(fuente)))
+
+    monkeypatch.setattr(reindexar, "crear_converter", lambda: ConverterQueAnota())
+    pedidas = extractor_falso(monkeypatch, {
+        URL: PaginaWeb(url_final=URL, titulo="Guía", markdown="# Guía\n\nTexto.", enlaces_no_seguidos=1),
+        "https://s.example/caida": FalloExtractor("La pagina respondio con un error 503."),
+    })
+    # Una version a medias: el extractor recibe la URL limpia.
+    document_crud.crear_documento(db, f"{URL}#version-abcd1234", "guia", "url", None)
+    document_crud.crear_documento(db, "https://s.example/caida", "caida", "url", None)
+    document_crud.crear_documento(db, "/docs/a.pdf", "a.pdf", "pdf", 1)
+
+    assert reindexar.main([]) == 1
+
+    assert pedidas == [URL, "https://s.example/caida"]
+    assert not any(isinstance(f, str) and f.startswith("http") for f in convertidos)
+    estados = {d.name: (d.state, d.error_message) for d in documentos_frescos()}
+    assert estados["guia"] == ("indexado", None)
+    assert estados["caida"] == ("error", "La pagina respondio con un error 503.")
+    assert estados["a.pdf"][0] == "indexado"

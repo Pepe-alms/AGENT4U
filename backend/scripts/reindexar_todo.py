@@ -8,6 +8,10 @@ Recorre la tabla `documents` entera y no se detiene si uno falla: lo deja
 marcado como 'error' (con el motivo) y sigue con el siguiente. Al final dice
 cuantos fueron bien y cuales fallaron.
 
+Los documentos de tipo url se leen con el extractor-web, como en el worker
+(nunca los descarga Docling): tiene que estar arrancado y APP_EXTRACTOR_URL
+apuntando a el. Se indexa la pagina tal como este hoy, no como estaba.
+
 Escribe en la base de datos y en Qdrant reales. Las rutas de `origin` tienen
 que existir donde se ejecute: los ficheros subidos viven en /uploads dentro de
 los contenedores, asi que con Docker se lanza dentro de un contenedor del
@@ -39,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from qdrant_client import QdrantClient
 
 from app.core.config import get_settings
+from app.db.crud import document as document_crud
 from app.db.models.document import Document
 from app.db.migrar import migrar
 from app.db.session import SessionLocal
@@ -46,7 +51,10 @@ from app.rag.modelos import (
     crear_chunker, crear_converter, crear_embedder_denso, crear_embedder_disperso,
 )
 from app.rag.vectorization import COLLECTION_NAME
+from app.services import contenidos
 from app.services.indexacion import indexar_documento
+from app.services.paginas_web import documento_de_url
+from app.services.urls import url_de_origen
 
 
 def main(argumentos: list[str] | None = None) -> int:
@@ -66,7 +74,7 @@ def main(argumentos: list[str] | None = None) -> int:
         # proposito: reindexarlos (sin comprobar duplicados) los colaria en el
         # indice sin que el usuario haya decidido nada.
         documentos = [
-            (d.id, d.origin, d.name)
+            (d.id, d.origin, d.name, d.type)
             for d in db.query(Document)
             .filter(Document.state.notin_(("duplicado", "pendiente-decision")))
             .order_by(Document.id)
@@ -90,12 +98,26 @@ def main(argumentos: list[str] | None = None) -> int:
     chunker = crear_chunker(settings)
 
     correctos, fallidos = 0, []
-    for numero, (doc_id, origen, nombre) in enumerate(documentos, start=1):
+    for numero, (doc_id, origen, nombre, tipo) in enumerate(documentos, start=1):
         print(f"[{numero}/{len(documentos)}] {nombre} (id {doc_id})...", flush=True)
+        documento = None
+        if tipo == "url":
+            origen = url_de_origen(origen)
+            # Con --desde-json y su JSON guardado, indexar_documento lo usa
+            # sin pedir nada; si no, se lee la pagina con el extractor.
+            if not (desde_json and contenidos.ruta_json(doc_id).exists()):
+                try:
+                    documento = documento_de_url(origen, converter)
+                except Exception as e:
+                    _marcar_error(doc_id, str(e))
+                    print(f"    ERROR: {e}", flush=True)
+                    fallidos.append(f"{nombre} (id {doc_id})")
+                    continue
         try:
             num_chunks = indexar_documento(
                 doc_id,
                 file_path=origen,
+                documento=documento,
                 converter=converter,
                 chunker=chunker,
                 dense_embedder=dense_embedder,
@@ -125,6 +147,13 @@ def main(argumentos: list[str] | None = None) -> int:
         print("Fallidos (marcados como 'error'): " + ", ".join(fallidos))
         return 1
     return 0
+
+
+def _marcar_error(doc_id: int, mensaje: str) -> None:
+    with SessionLocal() as db:
+        doc = db.get(Document, doc_id)
+        if doc is not None:
+            document_crud.marcar_error(db, doc, mensaje)
 
 
 if __name__ == "__main__":

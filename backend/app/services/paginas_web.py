@@ -19,6 +19,7 @@ from urllib.parse import unquote
 import httpx
 
 from app.core.config import get_settings
+from app.services.urls import url_de_origen
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,12 @@ async def leer_url(url: str, converter) -> UrlLeida:
         return UrlLeida(documento, leido.url_final, titulo=None, enlaces_no_seguidos=None)
     documento = await asyncio.to_thread(convertir_markdown, converter, leido.markdown, leido.titulo)
     return UrlLeida(documento, leido.url_final, titulo=leido.titulo, enlaces_no_seguidos=leido.enlaces_no_seguidos)
+
+
+def documento_de_url(origen: str, converter):
+    """El DoclingDocument de un documento url, para los scripts, que no son
+    asincronos. Acepta el origin tal cual, con o sin marca de version."""
+    return asyncio.run(leer_url(url_de_origen(origen), converter)).documento
 
 
 def es_url(ruta: str) -> bool:
