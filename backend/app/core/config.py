@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     # positivo cuesta una decision, uno negativo, un duplicado en el indice.
     umbral_casi_duplicado: float = 0.5
 
+    # --- Paginas web ---
+    # Microservicio extractor-web: descarga una pagina y devuelve su contenido
+    # principal en Markdown. Lo llama el worker al indexar documentos url.
+    extractor_url: str = "http://localhost:8090"
+    # Tiempo maximo esperando al extractor, que a su vez tiene el suyo para
+    # descargar la pagina (EXTRACTOR_TIEMPO_S). Este tiene que ser mayor.
+    extractor_tiempo_s: float = 60.0
+
     # --- Redis ---
     redis_url: str = "redis://localhost:6379"
 

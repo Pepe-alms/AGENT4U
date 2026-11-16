@@ -41,4 +41,7 @@ def estado_trabajo(
         relacionado={"id": otro.id, "name": otro.name, "state": otro.state} if otro else None,
         pct_nuevo_en_antiguo=doc.pct_nuevo_en_antiguo,
         pct_antiguo_en_nuevo=doc.pct_antiguo_en_nuevo,
+        alcance=doc.alcance,
+        enlaces_no_seguidos=doc.enlaces_no_seguidos,
+        sin_cambios=doc.sin_cambios,
     )

@@ -156,8 +156,9 @@ class IndexUrlRequest(BaseModel):
         Field(
             pattern=r"^https?://",
             description=(
-                "URL http(s) a indexar. Se guarda como 'origin' del documento "
-                "y es unica: reindexar la misma URL devuelve 409."
+                "URL http(s) a indexar. Se normaliza (sin fragmento ni "
+                "parametros de seguimiento) y esa es su identidad: volver a "
+                "indexar la misma URL la actualiza."
             ),
             examples=["https://ejemplo.com/doc"],
         ),
@@ -224,6 +225,22 @@ class DocumentoOut(BaseModel):
         default=None, ge=0, le=1,
         description="Proporcion (0 a 1) de los fragmentos de 'parecido_a' que "
                     "estan en este documento.",
+    )
+    alcance: Literal["una-pagina"] | None = Field(
+        default=None,
+        description="Documentos url: se leyo solo esa pagina, no las que enlaza. "
+                    "null en ficheros.",
+    )
+    enlaces_no_seguidos: int | None = Field(
+        default=None, ge=0,
+        description="Documentos url: paginas distintas que enlaza su contenido y "
+                    "que NO se han leido. null si no se sabe (no era HTML, o se "
+                    "indexo antes de contarlos).",
+    )
+    sin_cambios: bool = Field(
+        default=False,
+        description="La ultima actualizacion de esta URL encontro el mismo "
+                    "contenido y no se volvio a indexar.",
     )
 
 
@@ -346,6 +363,13 @@ class TrabajoEncoladoOut(BaseModel):
     status: Literal["en-cola"] = Field(
         description="Siempre 'en-cola' justo despues de encolar."
     )
+    actualiza: int | None = Field(
+        default=None,
+        description="POST /indexar-url con una URL ya indexada: id del documento "
+                    "que se actualiza. Si el contenido no ha cambiado no se toca "
+                    "(el trabajo acaba con sin_cambios); si ha cambiado, la version "
+                    "nueva lo sustituye cuando quede indexada.",
+    )
 
 
 class FicheroEncoladoOut(TrabajoEncoladoOut):
@@ -381,6 +405,22 @@ class TrabajoEstadoOut(BaseModel):
     )
     pct_nuevo_en_antiguo: float | None = Field(default=None, description="Solo con 'pendiente-decision'.")
     pct_antiguo_en_nuevo: float | None = Field(default=None, description="Solo con 'pendiente-decision'.")
+    alcance: Literal["una-pagina"] | None = Field(
+        default=None,
+        description="Documentos url: se leyo solo esa pagina, no las que enlaza. "
+                    "null en ficheros.",
+    )
+    enlaces_no_seguidos: int | None = Field(
+        default=None, ge=0,
+        description="Documentos url: paginas distintas que enlaza su contenido y "
+                    "que NO se han leido. null si no se sabe (no era HTML, o se "
+                    "indexo antes de contarlos).",
+    )
+    sin_cambios: bool = Field(
+        default=False,
+        description="La ultima actualizacion de esta URL encontro el mismo "
+                    "contenido y no se volvio a indexar.",
+    )
 
 
 # --------------------------------------------------------------------------

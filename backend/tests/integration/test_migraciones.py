@@ -163,3 +163,23 @@ def test_migrar_sin_motor_en_los_tests_no_toca_la_base_del_proyecto(engine):
     migrar()
 
     assert "alembic_version" in inspect(engine).get_table_names()
+
+
+def test_la_0004_marca_como_una_pagina_las_urls_que_ya_habia(motor):
+    from alembic import command
+
+    from app.db.migrar import _config
+
+    with motor.begin() as c:
+        command.upgrade(_config(c), "0003")
+        c.execute(text(
+            "INSERT INTO documents (id, origin, name, type, user, created_at, state, num_chunks) VALUES "
+            "(1, 'https://s.example/p', 'p', 'url', 'local', '2026-01-01', 'indexado', 3), "
+            "(2, '/docs/a.pdf', 'a.pdf', 'pdf', 'local', '2026-01-01', 'indexado', 3)"
+        ))
+
+    migrar(motor)
+
+    with motor.connect() as c:
+        filas = c.execute(text("SELECT id, alcance, enlaces_no_seguidos, sin_cambios FROM documents ORDER BY id")).all()
+    assert [tuple(f) for f in filas] == [(1, "una-pagina", None, 0), (2, None, None, 0)]

@@ -96,3 +96,15 @@ def test_un_trabajo_normal_no_trae_relacionado(client, db):
 
     assert cuerpo["documento_id"] == doc.id
     assert cuerpo["relacionado"] is None
+
+
+def test_el_trabajo_de_una_url_trae_su_alcance(client, db):
+    doc = document_crud.crear_documento_encolado(
+        db, origen="https://s.example/p", nombre="Página", tipo="url", tamano=None, job_id="j-url",
+    )
+    doc.alcance, doc.enlaces_no_seguidos, doc.sin_cambios = "una-pagina", 23, True
+    db.commit()
+
+    cuerpo = client.get("/trabajos/j-url").json()
+
+    assert (cuerpo["alcance"], cuerpo["enlaces_no_seguidos"], cuerpo["sin_cambios"]) == ("una-pagina", 23, True)
