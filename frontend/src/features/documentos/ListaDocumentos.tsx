@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { BookOpen, Trash2 } from 'lucide-react';
 
+import { ETIQUETA_UNA_PAGINA, textoAlcance } from '@/features/documentos/alcance';
 import { DecisionPendiente } from '@/features/documentos/DecisionPendiente';
 
 import { eliminarDocumento } from '@/shared/api/documentos';
@@ -145,6 +146,9 @@ export function ListaDocumentos({
               </span>
               {/* El estado solo se enseña cuando dice algo: marcar "indexado" en
                   todos los documentos es ruido. */}
+              {documento.alcance === 'una-pagina' ? (
+                <Badge tono="neutro">{ETIQUETA_UNA_PAGINA}</Badge>
+              ) : null}
               {documento.state === 'indexado' ? (
                 <Badge tono="neutro">{documento.num_chunks} frag.</Badge>
               ) : (
@@ -173,6 +177,14 @@ export function ListaDocumentos({
               )}
             </div>
 
+            {/* El alcance se recuerda siempre, no solo al terminar: quien
+                vuelve a la lista días después tiene que saber que de esa URL
+                solo se leyó una página. */}
+            {documento.alcance === 'una-pagina' && documento.state === 'indexado' ? (
+              <p className="text-[0.75rem] text-suave">
+                {textoAlcance(documento.enlaces_no_seguidos)}
+              </p>
+            ) : null}
             {documento.state === 'duplicado' ? (
               <Duplicado
                 original={relacionado(documento.duplicado_de)}

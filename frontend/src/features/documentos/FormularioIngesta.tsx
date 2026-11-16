@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from 'react';
 
+import { textoAlcance } from '@/features/documentos/alcance';
 import { DecisionPendiente } from '@/features/documentos/DecisionPendiente';
 import { repartir } from '@/features/documentos/ingesta';
 import type { Ingesta } from '@/features/documentos/useIngesta';
@@ -266,8 +267,18 @@ export function FormularioIngesta({
                   <Spinner tamano="sm" etiqueta={`Indexando ${trabajo.origen}`} />
                 </span>
               ) : null}
-              {trabajo.fase === 'hecho' ? (
+              {trabajo.fase === 'hecho' && trabajo.sinCambios ? (
+                <span className={'text-[0.6875rem] text-suave'} role="status">
+                  Sin cambios: la página ya estaba al día y no se ha vuelto a indexar.
+                </span>
+              ) : null}
+              {trabajo.fase === 'hecho' && !trabajo.sinCambios ? (
                 <Badge tono="exito">{trabajo.fragmentos} frag.</Badge>
+              ) : null}
+              {trabajo.fase === 'hecho' && trabajo.unaPagina ? (
+                <span className={'text-[0.6875rem] text-suave'} role="status">
+                  {textoAlcance(trabajo.enlacesNoSeguidos)}
+                </span>
               ) : null}
               {trabajo.fase === 'error' ? (
                 <span

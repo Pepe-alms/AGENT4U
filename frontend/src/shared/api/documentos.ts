@@ -16,6 +16,7 @@ const QUERY_DOCUMENTOS = `{
   documentos {
     id origin name type size created_at state num_chunks error_message
     duplicado_de parecido_a pct_nuevo_en_antiguo pct_antiguo_en_nuevo
+    alcance enlaces_no_seguidos sin_cambios
   }
 }`;
 
@@ -39,7 +40,10 @@ const QUERY_CONTENIDO = `
   query($id: Int!) {
     contenido_documento(id: $id) {
       markdown paginas
-      documento { id origin name type size created_at state num_chunks error_message }
+      documento {
+        id origin name type size created_at state num_chunks error_message
+        alcance enlaces_no_seguidos
+      }
     }
   }
 `;
@@ -122,7 +126,7 @@ export async function indexarFichero(
 
 const MUTATION_INDEXAR_URL = `
   mutation($url: String!) {
-    indexar_url(url: $url) { job_id status }
+    indexar_url(url: $url) { job_id status actualiza }
   }
 `;
 
@@ -169,6 +173,7 @@ const QUERY_TRABAJO = `
     trabajo(job_id: $jobId) {
       job_id status origin name num_chunks error_message
       documento_id relacionado { id name state } pct_nuevo_en_antiguo pct_antiguo_en_nuevo
+      alcance enlaces_no_seguidos sin_cambios
     }
   }
 `;

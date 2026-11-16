@@ -196,3 +196,23 @@ describe('los desenlaces de la deduplicación', () => {
     ]);
   });
 });
+
+describe('el alcance de una URL', () => {
+  it('al terminar se guarda que solo se leyó una página y cuántos enlaces quedaron', () => {
+    const t = aplicar([
+      { tipo: 'encolar', id: 'u', origen: 'https://s.example/p', clase: 'url' },
+      { tipo: 'hecho', id: 'u', fragmentos: 9, unaPagina: true, enlacesNoSeguidos: 23 },
+    ]);
+
+    expect(t[0]).toMatchObject({ fase: 'hecho', unaPagina: true, enlacesNoSeguidos: 23 });
+  });
+
+  it('una actualización sin cambios se distingue de una indexación', () => {
+    const t = aplicar([
+      { tipo: 'encolar', id: 'u', origen: 'https://s.example/p', clase: 'url' },
+      { tipo: 'hecho', id: 'u', fragmentos: 9, sinCambios: true },
+    ]);
+
+    expect(t[0]!.sinCambios).toBe(true);
+  });
+});

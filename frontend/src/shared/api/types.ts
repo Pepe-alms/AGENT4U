@@ -109,6 +109,12 @@ export type Documento = {
   pct_nuevo_en_antiguo?: number | null;
   /** 0 a 1: cuanto de `parecido_a` esta en este documento. */
   pct_antiguo_en_nuevo?: number | null;
+  /** Documentos url: 'una-pagina' (no se siguen enlaces). null en ficheros. */
+  alcance?: 'una-pagina' | null;
+  /** Documentos url: páginas que enlaza sin haberlas leído. null si no se sabe. */
+  enlaces_no_seguidos?: number | null;
+  /** La última actualización de la URL encontró el mismo contenido. */
+  sin_cambios?: boolean;
 };
 
 /** query { contenido_documento }: lo que extrajo Docling al indexarlo. */
@@ -135,6 +141,8 @@ export type DocumentoEliminado = {
 export type TrabajoEncolado = {
   job_id: string;
   status: 'en-cola';
+  /** Una URL ya indexada: el documento que se actualiza. */
+  actualiza?: number | null;
 };
 
 /** Respuesta de POST /indexar-fichero: lo mismo, mas donde quedo el fichero. */
@@ -153,6 +161,12 @@ export type TrabajoEstado = {
   relacionado: DocumentoRelacionado | null;
   pct_nuevo_en_antiguo: number | null;
   pct_antiguo_en_nuevo: number | null;
+  /** Documentos url: 'una-pagina' (no se siguen enlaces). null en ficheros. */
+  alcance?: 'una-pagina' | null;
+  /** Documentos url: páginas que enlaza sin haberlas leído. null si no se sabe. */
+  enlaces_no_seguidos?: number | null;
+  /** La última actualización de la URL encontró el mismo contenido. */
+  sin_cambios?: boolean;
 };
 
 /* --- Eventos del stream de POST /preguntar --- */

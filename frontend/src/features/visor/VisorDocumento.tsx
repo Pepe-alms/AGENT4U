@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { ArrowLeft, FileX, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FileX, Info, RotateCcw } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import {
@@ -9,6 +9,7 @@ import {
   trocearEnSecciones,
   type Seccion,
 } from '@/features/visor/secciones';
+import { textoAlcance } from '@/features/documentos/alcance';
 import estilos from '@/features/visor/VisorDocumento.module.css';
 import { obtenerContenidoDocumento } from '@/shared/api/documentos';
 import { ErrorApi, mensajeDeError } from '@/shared/api/errores';
@@ -111,6 +112,13 @@ export default function VisorDocumento() {
         ) : null}
       </header>
 
+      {estado.fase === 'listo' && estado.contenido.documento.alcance === 'una-pagina' ? (
+        <AvisoAlcance
+          enlaces={estado.contenido.documento.enlaces_no_seguidos}
+          url={estado.contenido.documento.origin}
+        />
+      ) : null}
+
       {!idValido ? (
         <Aviso titulo="Ese documento no existe">
           La dirección no corresponde a ningún documento.
@@ -136,6 +144,43 @@ export default function VisorDocumento() {
 function numeroOnull(texto: string | null): number | null {
   const numero = Number(texto);
   return texto !== null && Number.isInteger(numero) && numero > 0 ? numero : null;
+}
+
+/** Una página web: se leyó esa página y no las que enlaza. Se dice aquí
+ *  también, no solo al indexarla, porque es lo que explica por qué falta lo
+ *  que estaba al otro lado de un enlace. */
+function AvisoAlcance({
+  enlaces,
+  url,
+}: {
+  enlaces: number | null | undefined;
+  url: string;
+}) {
+  // El origin es la URL de la página. Solo se enlaza si es http(s): es un
+  // dato del servidor, pero acaba en un href.
+  const enlazable = /^https?:\/\//i.test(url);
+  return (
+    <p
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-borde px-4 py-2 text-[0.8125rem] text-suave"
+      role="note"
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <Info size={14} aria-hidden="true" />
+        {textoAlcance(enlaces)}
+      </span>
+      {enlazable ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-medium underline-offset-2 hover:text-texto hover:underline"
+        >
+          Abrir la página original
+          <ExternalLink size={12} aria-hidden="true" />
+        </a>
+      ) : null}
+    </p>
+  );
 }
 
 function Cargando() {

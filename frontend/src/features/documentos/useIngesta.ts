@@ -89,7 +89,14 @@ export function useIngesta(alTerminar: () => void): Ingesta {
         const estado = await obtenerEstadoTrabajo(jobId);
         if (estado.status === 'indexado') {
           timers.current.delete(id);
-          despachar({ tipo: 'hecho', id, fragmentos: estado.num_chunks });
+          despachar({
+            tipo: 'hecho',
+            id,
+            fragmentos: estado.num_chunks,
+            unaPagina: estado.alcance === 'una-pagina',
+            enlacesNoSeguidos: estado.enlaces_no_seguidos,
+            sinCambios: estado.sin_cambios,
+          });
           alTerminarRef.current();
           return;
         }
