@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.urls import normalizar_url, origen_de_version, url_de_origen
+from app.services.urls import normalizar_url, origen_de_version, origen_publico, url_de_origen
 
 
 @pytest.mark.parametrize("entrada, esperada", [
@@ -25,3 +25,9 @@ def test_la_marca_de_version_se_quita():
     url = "https://sitio.example/p"
     assert url_de_origen(origen_de_version(url, "abcdef12-3456")) == url
     assert url_de_origen(url) == url
+
+
+def test_el_origen_publico_no_lleva_la_marca_de_version_pero_un_fichero_se_deja_como_esta():
+    url = "https://sitio.example/p"
+    assert origen_publico(origen_de_version(url, "abcdef12-3456")) == url
+    assert origen_publico("/uploads/ab12/manual#version-2.pdf") == "/uploads/ab12/manual#version-2.pdf"

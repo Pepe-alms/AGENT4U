@@ -49,3 +49,9 @@ def origen_de_version(url: str, job_id: str) -> str:
 def url_de_origen(origen: str) -> str:
     """La URL de un origin, sin la marca de version si la lleva."""
     return origen.split(MARCA_VERSION, 1)[0]
+
+
+def origen_publico(origen: str) -> str:
+    """El origin para mostrarlo: sin la marca interna de version si es una
+    URL. Una ruta de fichero se deja como esta, aunque su nombre la contenga."""
+    return url_de_origen(origen) if origen.startswith(("http://", "https://")) else origen

@@ -2,13 +2,21 @@
 import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, RootModel, field_validator
+
+from app.services.urls import origen_publico
 
 # --------------------------------------------------------------------------
 # Alias de dominio
 # --------------------------------------------------------------------------
 
 Rol = Literal["user", "assistant"]
+
+# El origin tal como lo ve quien llama a la API. La version nueva de una URL
+# lleva en la base una marca interna ("#version-...") mientras convive con la
+# anterior; si se queda (acabo duplicada o pendiente de decision), no debe
+# llegar a la interfaz.
+OrigenPublico = Annotated[str, AfterValidator(origen_publico)]
 EstadoDocumento = Literal[
     "en-cola", "indexando", "pendiente", "indexado", "error",
     # Nivel 2: mismo contenido que otro documento (ver 'duplicado_de'). No se
@@ -184,7 +192,7 @@ class DocumentoOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(description="Identificador interno del documento.")
-    origin: str = Field(
+    origin: OrigenPublico = Field(
         description="Ruta o URL de origen. Unica en toda la tabla.",
         examples=["/docs/manual.pdf"],
     )
@@ -386,7 +394,7 @@ class TrabajoEstadoOut(BaseModel):
 
     job_id: str = Field(description="Identificador del trabajo.")
     status: EstadoDocumento = Field(description="Estado actual.")
-    origin: str = Field(description="Ruta o URL del documento.")
+    origin: OrigenPublico = Field(description="Ruta o URL del documento.")
     name: str = Field(description="Nombre del documento.")
     num_chunks: int = Field(
         ge=0, default=0,
