@@ -252,3 +252,41 @@ async def test_trabajo_pendiente_trae_su_documento_y_el_relacionado(fake_client)
         "documento_id": 7, "relacionado": {"id": 1, "name": "cap.pdf"},
         "pct_nuevo_en_antiguo": 0.75, "pct_antiguo_en_nuevo": 0.9,
     }
+
+
+@pytest.mark.asyncio
+async def test_documentos_url_traen_su_alcance(fake_client):
+    fake_client.documentos.append({
+        **fake_client.documentos[0], "id": 2, "origin": "https://s.example/p", "name": "Una página",
+        "type": "url", "alcance": "una-pagina", "enlaces_no_seguidos": 23, "sin_cambios": False,
+    })
+
+    result = await schema.execute(
+        "{ documentos { id alcance enlaces_no_seguidos sin_cambios } }",
+        context_value={"client": fake_client},
+    )
+
+    assert result.errors is None
+    assert result.data["documentos"] == [
+        {"id": 1, "alcance": None, "enlaces_no_seguidos": None, "sin_cambios": False},
+        {"id": 2, "alcance": "una-pagina", "enlaces_no_seguidos": 23, "sin_cambios": False},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_el_trabajo_de_una_url_sin_cambios_lo_dice(fake_client):
+    fake_client.trabajos["upd-1"] = {
+        "job_id": "upd-1", "status": "indexado", "origin": "https://s.example/p", "name": "Una página",
+        "num_chunks": 4, "error_message": None, "documento_id": 2, "relacionado": None,
+        "pct_nuevo_en_antiguo": None, "pct_antiguo_en_nuevo": None,
+        "alcance": "una-pagina", "enlaces_no_seguidos": 23, "sin_cambios": True,
+    }
+
+    result = await schema.execute(
+        '{ trabajo(job_id: "upd-1") { status alcance enlaces_no_seguidos sin_cambios } }',
+        context_value={"client": fake_client},
+    )
+
+    assert result.data["trabajo"] == {
+        "status": "indexado", "alcance": "una-pagina", "enlaces_no_seguidos": 23, "sin_cambios": True,
+    }

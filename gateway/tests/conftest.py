@@ -109,6 +109,8 @@ class FakeBackendClient:
             raise BackendHttpError(429, "Hay demasiados trabajos en cola o ejecutandose.")
         if url == "https://existe.com/ya-indexado":
             raise BackendHttpError(409, "Ya existe")
+        if url == "https://existe.com/indexada":
+            return {"job_id": "fake-job-4", "status": "en-cola", "actualiza": 1}
         return {"job_id": "fake-job-2", "status": "en-cola"}
 
     # ── conversaciones ───────────────────────────────────────────────
