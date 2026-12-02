@@ -335,6 +335,59 @@ async function manejarGraphQL(req, res, sesion) {
       });
     }
 
+    case 'estadisticas': {
+      // Lo indexado sale de los documentos de la sesion; uso no hay, porque
+      // este servidor no registra lo que entrega al modelo. Los casos con uso
+      // los montan las pruebas interceptando la peticion.
+      const indexados = documentos.filter((d) => d.state === 'indexado');
+      const porEstado = new Map();
+      for (const d of documentos)
+        porEstado.set(d.state, (porEstado.get(d.state) ?? 0) + 1);
+      const fechas = indexados.map((d) => d.created_at).sort();
+      const comoIndexado = (d) => ({
+        id: d.id,
+        nombre: d.name,
+        tipo: d.type === 'url' ? 'url' : 'fichero',
+        fragmentos: d.num_chunks,
+        indexado_en: d.created_at,
+      });
+      return responderGraphQL(res, {
+        estadisticas: {
+          ventana: {
+            dias: variables.dias ?? null,
+            desde: null,
+            hasta: new Date().toISOString(),
+          },
+          documentos: {
+            total: documentos.length,
+            por_estado: [...porEstado].map(([estado, total]) => ({ estado, total })),
+            por_tipo: documentos.length
+              ? [
+                  {
+                    tipo: 'fichero',
+                    total: documentos.length,
+                    indexados: indexados.length,
+                  },
+                ]
+              : [],
+            indexados: indexados.length,
+            fragmentos: indexados.reduce((n, d) => n + d.num_chunks, 0),
+            primero_indexado: fechas[0] ?? null,
+            ultimo_indexado: fechas.at(-1) ?? null,
+            lista: indexados.map(comoIndexado),
+          },
+          uso: { documentos_recuperados: 0, mas_recuperados: [], menos_recuperados: [] },
+          nunca_recuperados: [],
+          consultas: {
+            total: 0,
+            contexto_pobre: 0,
+            con_reescritura: 0,
+            registro_desde: null,
+          },
+        },
+      });
+    }
+
     case 'salud':
       return responderGraphQL(res, {
         salud: {

@@ -136,6 +136,22 @@ export const RUTAS: Ruta[] = [
     forma: 'rejilla',
   },
   {
+    id: 'estadisticas',
+    path: '/estadisticas',
+    label: 'Estadísticas',
+    title: 'Estadísticas',
+    description:
+      'Qué hay indexado, cuándo entró, qué documentos llegan al modelo al responder y cuáles no llegan nunca.',
+    parent: 'home',
+    showInNav: true,
+    eyebrow: 'En uso',
+    titulo: 'Qué hay indexado y qué usa el RAG',
+    entradilla:
+      'Los documentos que entraron, los que llegan al modelo cuando responde y los que no llegan nunca.',
+    paleta: 'menta',
+    forma: 'nodos',
+  },
+  {
     id: 'no-encontrada',
     path: '*',
     label: 'No encontrado',
