@@ -17,6 +17,7 @@ def marcar_indexado(db: Session, doc: Document, num_chunks: int) -> None:
     doc.state = "indexado"
     doc.num_chunks = num_chunks
     doc.duplicado_de = None
+    doc.sin_cambios = False
     doc.parecido_a = None
     doc.pct_nuevo_en_antiguo = None
     doc.pct_antiguo_en_nuevo = None
@@ -65,12 +66,15 @@ def marcar_duplicado(db: Session, doc: Document, original_id: int) -> None:
 ESTADOS_CON_CONTENIDO = ("en-cola", "indexando", "pendiente", "indexado", "pendiente-decision")
 
 
-def con_mismo_texto(db: Session, hash_texto: str, salvo: int) -> Document | None:
-    """Otro documento con la misma huella de texto, si lo hay."""
+def con_mismo_texto(db: Session, hash_texto: str, salvo: int,
+                    excluir: int | None = None) -> Document | None:
+    """Otro documento con la misma huella de texto, si lo hay. `excluir` es el
+    que se esta actualizando: la version nueva de una URL no es un duplicado
+    de la anterior."""
     return db.scalar(
         select(Document)
         .where(Document.hash_texto_normalizado == hash_texto)
-        .where(Document.id != salvo)
+        .where(Document.id.notin_([salvo] + ([excluir] if excluir is not None else [])))
         .where(Document.state.in_(ESTADOS_CON_CONTENIDO))
         .order_by(Document.id)
         .limit(1)

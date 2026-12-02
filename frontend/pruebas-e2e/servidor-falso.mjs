@@ -269,6 +269,9 @@ async function manejarGraphQL(req, res, sesion) {
           relacionado: otro ? { id: otro.id, name: otro.name, state: otro.state } : null,
           pct_nuevo_en_antiguo: doc.pct_nuevo_en_antiguo ?? null,
           pct_antiguo_en_nuevo: doc.pct_antiguo_en_nuevo ?? null,
+          alcance: doc.alcance ?? null,
+          enlaces_no_seguidos: doc.enlaces_no_seguidos ?? null,
+          sin_cambios: doc.sin_cambios ?? false,
         },
       });
     }
@@ -377,33 +380,39 @@ async function manejarGraphQL(req, res, sesion) {
     }
 
     case 'indexar_url': {
+      // Como el backend con el extractor-web: el nombre es el titulo de la
+      // pagina y se recuerda que solo se leyo esa pagina. Volver a indexar la
+      // misma URL es una actualizacion; aqui el contenido nunca cambia, asi
+      // que acaba "sin cambios" sobre el documento de siempre.
       const url = variables.url;
-      if (documentos.some((d) => d.origin === url)) {
-        return responderGraphQL(res, null, [
-          { message: `El documento ${url} ya existe.`, extensions: { status: 409 } },
-        ]);
-      }
       const jobId = randomUUID();
+      const existente = documentos.find((d) => d.origin === url);
+      if (existente) {
+        existente.sin_cambios = true;
+        sesion.trabajos.set(jobId, { job_id: jobId, documento_id: existente.id });
+        return responderGraphQL(res, {
+          indexar_url: { job_id: jobId, status: 'en-cola', actualiza: existente.id },
+        });
+      }
+      const id = siguienteIdDocumento(documentos);
       documentos.push({
-        id: siguienteIdDocumento(documentos),
+        id,
         origin: url,
-        name: url,
+        name: 'Guía de instalación',
         type: 'url',
         size: null,
         created_at: new Date().toISOString(),
         state: 'indexado',
         num_chunks: 12,
         error_message: null,
+        alcance: 'una-pagina',
+        enlaces_no_seguidos: 23,
+        sin_cambios: false,
       });
-      sesion.trabajos.set(jobId, {
-        job_id: jobId,
-        status: 'indexado',
-        origin: url,
-        name: url,
-        num_chunks: 12,
-        error_message: null,
+      sesion.trabajos.set(jobId, { job_id: jobId, documento_id: id });
+      return responderGraphQL(res, {
+        indexar_url: { job_id: jobId, status: 'en-cola', actualiza: null },
       });
-      return responderGraphQL(res, { indexar_url: { job_id: jobId, status: 'en-cola' } });
     }
 
     case 'eliminar_documento': {

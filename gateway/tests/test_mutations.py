@@ -207,3 +207,14 @@ async def test_resolver_con_una_accion_que_no_existe_no_llega_al_backend(fake_cl
     )
 
     assert result.errors is not None
+
+
+@pytest.mark.asyncio
+async def test_indexar_una_url_ya_indexada_dice_que_la_actualiza(fake_client):
+    result = await schema.execute(
+        'mutation { indexar_url(url: "https://existe.com/indexada") { job_id actualiza } }',
+        context_value={"client": fake_client},
+    )
+
+    assert result.errors is None
+    assert result.data["indexar_url"] == {"job_id": "fake-job-4", "actualiza": 1}

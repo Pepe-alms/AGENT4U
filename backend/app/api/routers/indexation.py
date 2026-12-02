@@ -1,6 +1,7 @@
 import os
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import hashlib
 
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from typing import Annotated
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.schemas import (
@@ -25,6 +27,7 @@ from app.db.models.document import Document
 from app.db.session import get_db
 from app.services.cola_port import ColaIndexacion
 from app.services.huellas import hash_fichero
+from app.services.urls import MARCA_VERSION, normalizar_url, origen_de_version
 from app.services.subidas import PREFIJO_PARCIAL, SUFIJO_PARCIAL, borrar_fichero_subido
 
 router = APIRouter(tags=["indexacion"])
@@ -117,10 +120,11 @@ async def _reintentar_trabajo(
 async def _encolar_trabajo(
     cola: ColaIndexacion, db: Session, *,
     file_path: str, tipo: str, size: int | None, hash_content: str | None = None,
+    nombre: str | None = None,
 ) -> dict:
     """Crea la fila en la BD, encola el trabajo, y devuelve la respuesta 202."""
     job_id = str(uuid.uuid4())
-    nombre = os.path.basename(file_path)
+    nombre = nombre or os.path.basename(file_path)
 
     try:
         document_crud.crear_documento_encolado(
@@ -209,15 +213,58 @@ async def indexar_url(
     cola: ColaIndexacion = request.app.state.cola
     await _comprobar_cupo(cola)
 
+    # La identidad de una URL es la propia URL normalizada: dos formas de
+    # escribir la misma pagina son el mismo documento.
+    url = normalizar_url(body.url)
+    existente = db.scalar(select(Document).where(Document.origin == url))
+
     try:
-        resultado = await _encolar_trabajo(
-            cola, db,
-            file_path=body.url, tipo="url", size=body.size,
-        )
+        if existente is None:
+            # El nombre de verdad (el titulo de la pagina) lo pone el worker.
+            partes = urlsplit(url)
+            return await _encolar_trabajo(
+                cola, db, file_path=url, tipo="url", size=body.size,
+                nombre=f"{partes.netloc}{partes.path}".rstrip("/"),
+            )
+        if existente.state == "error":
+            return await _reintentar_trabajo(
+                cola, db, existente, file_path=url, size=body.size, hash_content=None,
+            )
     except DocumentoYaExiste as e:
         raise HTTPException(status_code=409, detail=str(e))
 
-    return resultado
+    if existente.state != "indexado":
+        raise HTTPException(
+            status_code=409,
+            detail=f"Esa URL ya es el documento {existente.id} y esta '{existente.state}'.",
+        )
+    return await _actualizar_url(cola, db, existente, url, body.size)
+
+
+async def _actualizar_url(cola: ColaIndexacion, db: Session, existente: Document,
+                          url: str, size: int | None) -> dict:
+    """Volver a indexar una URL ya indexada es actualizarla.
+
+    Se crea la version nueva como otro documento (con la marca de version en
+    el origin, que es unico) y se encola reemplazando al existente: el worker
+    no hace nada si el contenido no ha cambiado, y si ha cambiado borra el
+    existente solo cuando la version nueva ha quedado indexada.
+    """
+    en_curso = db.scalar(
+        select(Document)
+        .where(Document.origin.like(f"{url}{MARCA_VERSION}%"))
+        .where(Document.state.in_(("en-cola", "indexando")))
+    )
+    if en_curso is not None:
+        raise HTTPException(status_code=409, detail="Esa URL ya se esta actualizando.")
+
+    job_id = str(uuid.uuid4())
+    document_crud.crear_documento_encolado(
+        db, origen=origen_de_version(url, job_id), nombre=existente.name, tipo="url",
+        tamano=size, job_id=job_id,
+    )
+    await cola.encolar(job_id, file_path=url, type="url", size=size, reemplaza=existente.id)
+    return {"job_id": job_id, "status": "en-cola", "actualiza": existente.id}
 
 
 async def _recibir_en_parcial(fichero: UploadFile, carpeta: Path, limite: int) -> tuple[Path, str, int]:

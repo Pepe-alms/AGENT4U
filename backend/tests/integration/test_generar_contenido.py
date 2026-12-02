@@ -70,3 +70,28 @@ def test_no_toca_los_que_ya_tienen_contenido_ni_los_que_no_estan_indexados(
 
     assert convertidor.convertidos == []
     assert contenidos.leer_markdown(con.id) == "ya estaba"
+
+
+def test_las_url_se_leen_con_el_extractor_y_nunca_las_descarga_docling(db, monkeypatch, session_factory):
+    from docling.document_converter import DocumentConverter
+
+    from app.services import paginas_web
+    from app.services.paginas_web import PaginaWeb
+
+    # Docling de verdad: el Markdown de la pagina no necesita modelos.
+    convertidor = preparar(monkeypatch, session_factory, DocumentConverter())
+    pedidas: list[str] = []
+
+    async def extraer(url):
+        pedidas.append(url)
+        return PaginaWeb(url_final=url, titulo="Guía", markdown="# Guía\n\nTexto.", enlaces_no_seguidos=0)
+
+    monkeypatch.setattr(paginas_web, "extraer_pagina", extraer)
+    doc = document_crud.crear_documento(db, "https://s.example/guia", "Guía", "url", None)
+    document_crud.marcar_indexado(db, doc, 3)
+
+    assert generar.main() == 0
+
+    assert pedidas == ["https://s.example/guia"]
+    assert not any(isinstance(f, str) and f.startswith("http") for f in convertidor.convertidos)
+    assert "Texto." in contenidos.leer_markdown(doc.id)

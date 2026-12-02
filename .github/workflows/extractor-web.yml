@@ -1,0 +1,40 @@
+name: Extractor web
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: extractor-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Lint y tests (sin red)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: extractor-web
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: extractor-web/uv.lock
+
+      - name: Instalar dependencias
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check .
+
+      # Los tests no salen a internet: DNS y HTTP estan sustituidos por dobles.
+      - name: Ejecutar la suite
+        run: uv run pytest -q --tb=short

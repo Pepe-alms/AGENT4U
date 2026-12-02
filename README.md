@@ -12,7 +12,7 @@
 
 Agent4U recibe documentos (PDF/DOCX), los convierte en fragmentos con estructura semántica, los indexa en una base vectorial y responde preguntas en lenguaje natural mostrando, junto a la respuesta, los fragmentos de los que sale (documento, páginas y encabezados). El objetivo del proyecto es doble: servir como un RAG realmente usable sobre documentación propia, y como banco de pruebas para decisiones de diseño de RAG (chunking, embeddings, distancia de similitud, evaluación) documentadas y medidas, no solo intuidas.
 
-El proyecto tiene tres piezas: un backend FastAPI + Qdrant + Redis/ARQ, un gateway GraphQL que es el único punto de entrada del frontend, y un frontend React + Vite que sirve a la vez un sitio editorial sobre el sistema (`/`) y la aplicación del agente (`/app`). Este README describe honestamente qué está implementado, qué está a medias y qué no está: es la única documentación del proyecto.
+El proyecto tiene cuatro piezas: un backend FastAPI + Qdrant + Redis/ARQ, un microservicio extractor-web que lee el contenido principal de las páginas web que se indexan, un gateway GraphQL que es el único punto de entrada del frontend, y un frontend React + Vite que sirve a la vez un sitio editorial sobre el sistema (`/`) y la aplicación del agente (`/app`). Este README describe honestamente qué está implementado, qué está a medias y qué no está: es la única documentación del proyecto.
 
 ## Índice
 
@@ -59,6 +59,8 @@ flowchart LR
         API -->|"encola el trabajo"| REDIS[("Redis")]
         REDIS -->|"ARQ"| WORKER["Worker: Docling + fastembed"]
         WORKER --> QDRANT[("Qdrant")]
+        WORKER -->|"URL"| EXTRACTOR["extractor-web: trafilatura, una sola pagina (o un PDF/DOCX)"]
+        EXTRACTOR -.->|"red salida"| WEB(("Internet"))
     end
 
     subgraph CONS["Consulta - POST /preguntar"]
@@ -83,8 +85,8 @@ El endpoint `POST /indexar*` responde `202` en cuanto el trabajo queda en la col
 | Gestión de dependencias | uv | Hecho |
 | Gateway | GraphQL (Strawberry) + FastAPI, único punto de entrada del frontend | Hecho |
 | Cola de indexación | Redis + ARQ, worker en proceso aparte | Hecho |
-| Ingesta / parsing | Docling — PDF/DOCX con estructura, también URLs | Hecho |
-| Ingesta / parsing | Trafilatura — limpieza de HTML adicional desde URLs | Planificado |
+| Ingesta / parsing | Docling — PDF/DOCX con estructura, también los de una URL, que descarga el `extractor-web` | Hecho |
+| Ingesta / parsing | Trafilatura, en el microservicio `extractor-web` — solo el contenido principal de cada página web, sin menús ni pies; lee una sola página, no sigue enlaces | Hecho |
 | Chunking | Docling `HybridChunker` + tokenizer de e5-large | Hecho |
 | Embeddings densos | fastembed — `intfloat/multilingual-e5-large` (1024 dim) | Hecho |
 | Embeddings dispersos | fastembed — `Qdrant/bm25` | Hecho, integrados en la búsqueda |
@@ -95,12 +97,12 @@ El endpoint `POST /indexar*` responde `202` en cuanto el trabajo queda en la col
 | Orquestación agéntica | LangGraph (`app/rag/grafo/`) | Hecho |
 | Validación / config | Pydantic v2 + pydantic-settings, prefijo por servicio (`APP_`, `GATEWAY_`) | Hecho |
 | Frontend | React + Vite + TypeScript, chat con streaming, ingesta, conversaciones | Hecho |
-| Contenedores | Docker Compose — qdrant, redis, api, worker, gateway; frontend (nginx) en el perfil `frontend` | Hecho |
+| Contenedores | Docker Compose — qdrant, redis, api, worker, extractor-web, gateway; frontend (nginx) en el perfil `frontend` | Hecho |
 | Lint / tipado | `ruff` en verde (backend y gateway); `mypy` configurado y no en verde | Parcial (ver [deuda técnica](#deuda-técnica-conocida)) |
 | Tests | pytest (backend + gateway), vitest + Playwright (frontend) | Hecho — ver [Calidad y desarrollo](#calidad-y-desarrollo) |
 | Evaluación RAG | Sets de preguntas propios (25 preguntas); el arnés que las puntuaba no está en el repo | Parcial |
 | Evaluación RAG | RAGAS | Planificado / opcional |
-| CI/CD | GitHub Actions | Parcial — solo backend (`.github/workflows/backend.yml`) |
+| CI/CD | GitHub Actions | Parcial — backend (`.github/workflows/backend.yml`) y extractor-web (`.github/workflows/extractor-web.yml`) |
 
 ## Estructura del proyecto
 
@@ -137,6 +139,15 @@ Agent4U/
 │   ├── Dockerfile
 │   ├── pyproject.toml
 │   └── uv.lock
+├── extractor-web/
+│   ├── app/
+│   │   ├── main.py                # POST /extraer: una pagina -> su contenido principal en Markdown; un PDF/DOCX -> sus bytes
+│   │   ├── seguridad.py           # solo http(s) y solo IP publicas, tambien en cada redireccion
+│   │   ├── descarga.py            # limites de tiempo, tamaño y redirecciones (EXTRACTOR_*); paginas y PDF/DOCX
+│   │   └── extraccion.py          # trafilatura: Markdown, titulo y enlaces no seguidos
+│   ├── tests/                     # sin red: DNS y HTTP sustituidos por dobles
+│   ├── Dockerfile
+│   └── pyproject.toml
 ├── gateway/
 │   ├── app/
 │   │   ├── main.py                # FastAPI: CORS, router GraphQL y proxy REST
@@ -158,7 +169,7 @@ Agent4U/
 │   ├── herramientas/              # comprobaciones propias del bundle de producción
 │   ├── despliegue/nginx.conf      # SPA con fallback y proxy de /api/ al gateway
 │   └── Dockerfile                 # build de producción: Node compila, nginx sirve
-├── docker-compose.yml             # qdrant, redis, api, worker, gateway (+ frontend con --profile frontend)
+├── docker-compose.yml             # qdrant, redis, api, worker, extractor-web, gateway (+ frontend con --profile frontend)
 └── README.md
 ```
 
@@ -176,7 +187,7 @@ node --version
 
 ### Con Docker Compose (recomendado)
 
-Levanta los 5 servicios de `docker-compose.yml` — qdrant, redis, api, worker, gateway — de una vez:
+Levanta los 6 servicios de `docker-compose.yml` — qdrant, redis, api, worker, extractor-web, gateway — de una vez:
 
 ```bash
 git clone https://github.com/Pepe-alms/AGENT4U.git
@@ -220,6 +231,11 @@ uv sync
 cp .env.example .env   # y rellena APP_GEMINI_API_KEY
 uv run uvicorn app.api.main:app --reload
 uv run python -m app.worker   # el worker es un proceso aparte, en otra terminal
+
+# Extractor web (lo llama el worker para indexar URL; APP_EXTRACTOR_URL del backend)
+cd extractor-web
+uv sync
+uv run uvicorn app.main:app --port 8090
 
 # Gateway (necesita el backend arriba)
 cd gateway
@@ -454,7 +470,7 @@ git push -u origin feature/nombre-corto
 | Cola de indexación | Redis + ARQ, worker en proceso aparte, `202` + sondeo en vez de bloquear | Hecho |
 | Gateway GraphQL | Strawberry + FastAPI entre frontend y backend, paso hacia microservicios | Hecho |
 | Frontend | Chat con streaming, ingesta, conversaciones, visor de fuentes citadas (React + Vite) | Hecho |
-| CI/CD | GitHub Actions: lint → tests → build | Parcial — solo backend y solo tests; falta gateway, frontend y lint/tipado |
+| CI/CD | GitHub Actions: lint → tests → build | Parcial — backend (solo tests) y extractor-web (lint y tests); falta gateway, frontend y lint/tipado del backend |
 | Evaluación | Adoptar RAGAS o reconstruir el arnés de punta a punta (ver [Evaluación del sistema](#evaluación-del-sistema)) | Pendiente |
 | Despliegue del frontend | Dockerfile (Node + nginx) y servicio en `docker-compose.yml`, perfil `frontend` | Hecho |
 

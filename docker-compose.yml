@@ -10,22 +10,27 @@ x-backend-env: &backend-env
   APP_UPLOAD_DIR: /uploads
   APP_MODELOS_DIR: /models
   APP_CONTENIDOS_DIR: /contenidos
+  APP_EXTRACTOR_URL: http://extractor-web:8090
   APP_GEMINI_API_KEY: ${APP_GEMINI_API_KEY}
 
 services:
   qdrant:
     image: qdrant/qdrant:v1.19.0
     container_name: QdrantDatabase
+    # Solo en 127.0.0.1: para el backend fuera de Docker y el dashboard, desde
+    # este equipo. En todas las interfaces quedaria abierto a la red local, y
+    # Qdrant no tiene autenticacion.
     ports:
-      - "6333:6333" #Puerto para la API de Qdrant
-      - "6334:6334" #Puerto gRPC para la API de Qdrant esto lo que hace es que permite que otros servicios se conecten a Qdrant a través de gRPC, lo cual es mucho mas eficiente que HTTP en términos de rendimiento y latencia.
+      - "127.0.0.1:6333:6333" #Puerto para la API de Qdrant
+      - "127.0.0.1:6334:6334" #Puerto gRPC para la API de Qdrant esto lo que hace es que permite que otros servicios se conecten a Qdrant a través de gRPC, lo cual es mucho mas eficiente que HTTP en términos de rendimiento y latencia.
     volumes:
       - qdrant_data:/qdrant/storage
 
   redis:
     image: redis:7-alpine
+    # Solo en 127.0.0.1, como Qdrant: Redis tampoco tiene autenticacion.
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -79,11 +84,46 @@ services:
       # El worker escribe el contenido de cada documento al indexarlo y la API
       # lo sirve: los dos tienen que ver el mismo volumen.
       - contenidos_data:/contenidos
+    # En las dos redes: en la de siempre para Qdrant y Redis, y en `salida`
+    # para llamar al extractor-web, que solo vive en esa.
+    networks: [default, salida]
     depends_on:
       qdrant:
         condition: service_started
       redis:
         condition: service_healthy
+      # Arrancado, no sano: si el extractor cae, las URL fallan con un error
+      # claro, pero los ficheros se siguen indexando.
+      extractor-web:
+        condition: service_started
+
+  # Lee UNA pagina web y devuelve su contenido principal, o los bytes si la URL
+  # es un documento (PDF, DOCX). Es el unico servicio que sale a internet con
+  # direcciones que escribe el usuario, asi que esta
+  # aislado: sin puertos en el host, sin volumenes, y solo en la red `salida`,
+  # desde la que no se alcanzan Qdrant, Redis ni la API. Solo lo llama el
+  # worker. Ademas rechaza por su cuenta cualquier destino con IP interna.
+  extractor-web:
+    build: ./extractor-web
+    networks: [salida]
+    environment:
+      EXTRACTOR_TIEMPO_S: ${EXTRACTOR_TIEMPO_S:-15}
+      EXTRACTOR_MAX_BYTES: ${EXTRACTOR_MAX_BYTES:-10485760}
+      EXTRACTOR_MAX_REDIRECCIONES: ${EXTRACTOR_MAX_REDIRECCIONES:-5}
+      # Una URL que es un documento (PDF, DOCX) se entrega tal cual: mismo
+      # limite que las subidas (APP_UPLOAD_MAX_BYTES) y mas tiempo.
+      EXTRACTOR_MAX_BYTES_FICHERO: ${EXTRACTOR_MAX_BYTES_FICHERO:-52428800}
+      EXTRACTOR_TIEMPO_FICHERO_S: ${EXTRACTOR_TIEMPO_FICHERO_S:-120}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
   gateway:
     build: ./gateway
@@ -117,6 +157,11 @@ services:
     depends_on:
       gateway:
         condition: service_healthy
+
+networks:
+  # La red del extractor-web y del worker. Tiene salida a internet (no es
+  # internal), pero los demas servicios no estan en ella.
+  salida:
 
 volumes:
   qdrant_data:

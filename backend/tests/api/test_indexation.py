@@ -303,3 +303,68 @@ def test_al_reintentar_con_otro_nombre_se_borra_la_subida_anterior(client, db, c
     assert not viejo.exists()
     db.refresh(roto)
     assert Path(roto.origin).read_bytes() == b"mismos bytes"
+
+
+# ---------------------------------------------------------------------------
+# POST /indexar-url: identidad por URL normalizada y actualizaciones
+# ---------------------------------------------------------------------------
+
+def test_la_url_se_guarda_normalizada(client, db):
+    respuesta = client.post("/indexar-url", json={"url": "https://Ejemplo.com/doc?utm_source=x&id=3#arriba"})
+
+    assert respuesta.status_code == 202
+    assert respuesta.json()["actualiza"] is None
+    assert document_crud.listar_documentos(db)[0].origin == "https://ejemplo.com/doc?id=3"
+
+
+def _indexada(db, url="https://ejemplo.com/doc"):
+    doc = document_crud.crear_documento(db, url, "Una página", "url", None)
+    document_crud.marcar_indexado(db, doc, 4)
+    return doc
+
+
+def test_volver_a_indexar_una_url_indexada_la_actualiza(client, db):
+    from app.api.main import app
+
+    doc = _indexada(db)
+
+    respuesta = client.post("/indexar-url", json={"url": "https://ejemplo.com/doc#otra-seccion"})
+
+    assert respuesta.status_code == 202
+    assert respuesta.json()["actualiza"] == doc.id
+    [trabajo] = app.state.cola.trabajos
+    assert (trabajo["file_path"], trabajo["reemplaza"]) == ("https://ejemplo.com/doc", doc.id)
+    # La version nueva convive con la anterior hasta quedar indexada.
+    version = next(d for d in document_crud.listar_documentos(db) if d.id != doc.id)
+    assert version.origin.startswith("https://ejemplo.com/doc#version-")
+    assert version.name == "Una página"
+
+
+def test_dos_actualizaciones_a_la_vez_de_la_misma_url_no(client, db):
+    _indexada(db)
+    client.post("/indexar-url", json={"url": "https://ejemplo.com/doc"})
+
+    respuesta = client.post("/indexar-url", json={"url": "https://ejemplo.com/doc"})
+
+    assert respuesta.status_code == 409
+    assert "actualizando" in respuesta.json()["detail"]
+
+
+def test_una_url_en_error_se_reintenta_sobre_el_mismo_documento(client, db):
+    doc = document_crud.crear_documento(db, "https://ejemplo.com/doc", "x", "url", None)
+    document_crud.marcar_error(db, doc, "La pagina respondio con un error 503.")
+
+    respuesta = client.post("/indexar-url", json={"url": "https://ejemplo.com/doc"})
+
+    assert respuesta.status_code == 202
+    db.refresh(doc)
+    assert (doc.state, doc.error_message) == ("en-cola", None)
+    assert len(document_crud.listar_documentos(db)) == 1
+
+
+def test_una_url_que_aun_se_esta_indexando_responde_409(client, db):
+    client.post("/indexar-url", json={"url": "https://ejemplo.com/doc"})
+
+    respuesta = client.post("/indexar-url", json={"url": "https://ejemplo.com/doc"})
+
+    assert respuesta.status_code == 409

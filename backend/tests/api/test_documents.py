@@ -180,3 +180,24 @@ def test_resolver_con_una_accion_desconocida_responde_422(client, db):
     respuesta = client.post(f"/documentos/{nuevo.id}/resolver", json={"accion": "fusionar"})
 
     assert respuesta.status_code == 422
+
+
+def test_la_version_nueva_de_una_url_no_ensena_su_marca_interna(client, db):
+    """Una actualizacion que acabo duplicada o pendiente de decision se queda
+    en la lista con la marca en su origin; el usuario no debe verla."""
+    from app.services.urls import origen_de_version
+
+    url = "https://sitio.example/p"
+    document_crud.crear_documento(db, url, "p", "url", None)
+    version = document_crud.crear_documento(db, origen_de_version(url, "abcdef12-3456"), "p", "url", None)
+    document_crud.marcar_duplicado(db, version, 1)
+    # Con contenido, para que el visor tambien lo devuelva.
+    from app.services import contenidos
+    contenidos.ruta_markdown(version.id).write_text("# P", encoding="utf-8")
+
+    lista = client.get("/documentos").json()["documentos"]
+    contenido = client.get(f"/documentos/{version.id}/contenido")
+
+    assert [d["origin"] for d in lista] == [url, url]
+    assert contenido.status_code == 200
+    assert contenido.json()["documento"]["origin"] == url

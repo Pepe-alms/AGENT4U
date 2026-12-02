@@ -29,6 +29,12 @@ class Documento:
     parecido_a: int | None = None
     pct_nuevo_en_antiguo: float | None = None
     pct_antiguo_en_nuevo: float | None = None
+    # Documentos url: se leyo solo esa pagina ('una-pagina'), y cuantas paginas
+    # distintas enlaza su contenido sin haberlas leido (null si no se sabe).
+    alcance: str | None = None
+    enlaces_no_seguidos: int | None = None
+    # La ultima actualizacion de la URL encontro el mismo contenido.
+    sin_cambios: bool = False
 
 
 @strawberry.type
@@ -59,6 +65,12 @@ class Trabajo:
     relacionado: DocumentoRelacionado | None = None
     pct_nuevo_en_antiguo: float | None = None
     pct_antiguo_en_nuevo: float | None = None
+    # Documentos url: se leyo solo esa pagina ('una-pagina'), y cuantas paginas
+    # distintas enlaza su contenido sin haberlas leido (null si no se sabe).
+    alcance: str | None = None
+    enlaces_no_seguidos: int | None = None
+    # La ultima actualizacion de la URL encontro el mismo contenido.
+    sin_cambios: bool = False
 
 
 @strawberry.type
@@ -136,6 +148,8 @@ class Resolucion:
 class TrabajoEncolado:
     job_id: str
     status: str
+    # indexar_url con una URL ya indexada: el documento que se actualiza.
+    actualiza: int | None = None
 
 
 @strawberry.type

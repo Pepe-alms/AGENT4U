@@ -96,3 +96,27 @@ def test_un_trabajo_normal_no_trae_relacionado(client, db):
 
     assert cuerpo["documento_id"] == doc.id
     assert cuerpo["relacionado"] is None
+
+
+def test_el_trabajo_de_una_url_trae_su_alcance(client, db):
+    doc = document_crud.crear_documento_encolado(
+        db, origen="https://s.example/p", nombre="Página", tipo="url", tamano=None, job_id="j-url",
+    )
+    doc.alcance, doc.enlaces_no_seguidos, doc.sin_cambios = "una-pagina", 23, True
+    db.commit()
+
+    cuerpo = client.get("/trabajos/j-url").json()
+
+    assert (cuerpo["alcance"], cuerpo["enlaces_no_seguidos"], cuerpo["sin_cambios"]) == ("una-pagina", 23, True)
+
+
+def test_el_trabajo_de_una_actualizacion_no_ensena_la_marca_interna_de_version(client, db):
+    from app.services.urls import origen_de_version
+
+    job_id = str(uuid.uuid4())
+    document_crud.crear_documento_encolado(
+        db, origen=origen_de_version("https://sitio.example/p", job_id), nombre="p", tipo="url",
+        tamano=None, job_id=job_id,
+    )
+
+    assert client.get(f"/trabajos/{job_id}").json()["origin"] == "https://sitio.example/p"

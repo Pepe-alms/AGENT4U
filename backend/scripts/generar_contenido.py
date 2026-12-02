@@ -13,6 +13,11 @@ nada en Qdrant: darles contenido mostraria un documento que el RAG no usa.
 Si uno falla (el fichero original ya no existe, por ejemplo), lo anota y sigue
 con el siguiente. Al final dice cuantos fueron bien y cuales fallaron.
 
+Los documentos de tipo url se leen con el extractor-web, como en el worker
+(nunca los descarga Docling): tiene que estar arrancado y APP_EXTRACTOR_URL
+apuntando a el. Se guarda la pagina tal como este hoy, que puede no ser la que
+se indexo.
+
 Las rutas de `origin` tienen que existir donde se ejecute: con Docker, los
 ficheros subidos viven en /uploads dentro de los contenedores, asi que se
 lanza dentro del worker. La imagen solo copia app/, por eso se monta scripts/.
@@ -35,6 +40,7 @@ from app.db.models.document import Document
 from app.db.session import SessionLocal
 from app.rag.modelos import crear_converter
 from app.services import contenidos
+from app.services.paginas_web import documento_de_url
 
 
 def main() -> int:
@@ -42,7 +48,7 @@ def main() -> int:
 
     with SessionLocal() as db:
         pendientes = [
-            (d.id, d.origin, d.name)
+            (d.id, d.origin, d.name, d.type)
             for d in db.query(Document).filter(Document.state == "indexado").order_by(Document.id)
             if contenidos.leer_markdown(d.id) is None
         ]
@@ -55,10 +61,13 @@ def main() -> int:
     converter = crear_converter()
 
     correctos, fallidos = 0, []
-    for numero, (doc_id, origen, nombre) in enumerate(pendientes, start=1):
+    for numero, (doc_id, origen, nombre, tipo) in enumerate(pendientes, start=1):
         print(f"[{numero}/{len(pendientes)}] {nombre} (id {doc_id})...", flush=True)
         try:
-            documento = converter.convert(origen).document
+            if tipo == "url":
+                documento = documento_de_url(origen, converter)
+            else:
+                documento = converter.convert(origen).document
             contenidos.confirmar(doc_id, contenidos.guardar_temporales(doc_id, documento))
         except Exception as e:
             contenidos.descartar(doc_id)

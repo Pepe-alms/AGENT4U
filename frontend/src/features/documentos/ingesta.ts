@@ -31,6 +31,11 @@ export type Trabajo = {
   relacionado?: DocumentoRelacionado;
   pctNuevoEnAntiguo?: number | null;
   pctAntiguoEnNuevo?: number | null;
+  /** Una URL: se ha leído solo esa página. Para el aviso de alcance. */
+  unaPagina?: boolean;
+  enlacesNoSeguidos?: number | null;
+  /** Una URL que se volvió a indexar y no había cambiado: no se tocó nada. */
+  sinCambios?: boolean;
 };
 
 /**
@@ -49,7 +54,14 @@ export const MAX_EN_VUELO_PROVISIONAL = 5;
 export type AccionIngesta =
   | { tipo: 'encolar'; id: string; origen: string; clase: Trabajo['clase'] }
   | { tipo: 'empezar'; id: string }
-  | { tipo: 'hecho'; id: string; fragmentos: number }
+  | {
+      tipo: 'hecho';
+      id: string;
+      fragmentos: number;
+      unaPagina?: boolean;
+      enlacesNoSeguidos?: number | null;
+      sinCambios?: boolean;
+    }
   | { tipo: 'fallo'; id: string; mensaje: string }
   | { tipo: 'rechazado'; id: string; relacionado: DocumentoRelacionado }
   | {
@@ -96,6 +108,9 @@ export function reducirIngesta(trabajos: Trabajo[], accion: AccionIngesta): Trab
         fase: 'hecho',
         fragmentos: accion.fragmentos,
         mensaje: undefined,
+        unaPagina: accion.unaPagina,
+        enlacesNoSeguidos: accion.enlacesNoSeguidos,
+        sinCambios: accion.sinCambios,
       });
     case 'fallo':
       return cambiar(trabajos, accion.id, { fase: 'error', mensaje: accion.mensaje });

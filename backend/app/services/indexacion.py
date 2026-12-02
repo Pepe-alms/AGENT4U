@@ -19,6 +19,7 @@ from app.core.config import get_settings
 from app.rag.vectorization import borrar_por_documento, embed_texts, normalize_text, solapes_por_documento
 from app.services import contenidos
 from app.services.huellas import hash_texto_normalizado
+from app.services.paginas_web import es_url
 
 
 def registrar_documento(db: Session, origen: str, nombre: str, tipo: str,
@@ -40,7 +41,9 @@ def registrar_documento(db: Session, origen: str, nombre: str, tipo: str,
 def indexar_documento(doc_id: int, *, file_path: str, converter, chunker,
                       dense_embedder, sparse_embedder, qdrant,
                       desde_json: bool = False,
-                      comprobar_duplicados: bool = True) -> int | None:
+                      comprobar_duplicados: bool = True,
+                      documento=None,
+                      excluir: int | None = None) -> int | None:
     """Convierte, trocea, vectoriza y sube a Qdrant el documento `doc_id`.
 
     Marca 'indexando' al empezar y 'indexado' o 'error' al terminar. Devuelve
@@ -64,6 +67,11 @@ def indexar_documento(doc_id: int, *, file_path: str, converter, chunker,
     `comprobar_duplicados=False` se salta los dos niveles: para reindexar lo
     que ya estaba, o cuando el usuario ya ha decidido conservarlo.
 
+    `documento`: un DoclingDocument ya convertido (una URL leida con el
+    extractor-web), que se usa en vez de convertir `file_path`; una URL sin
+    el no se convierte, falla. `excluir`: un documento
+    que no cuenta en la deduplicacion, el que esta version va a sustituir.
+
     Cada escritura de estado abre su propia sesion: esto corre en un hilo que
     puede durar mas que la peticion o el job que lo lanzo.
     """
@@ -81,12 +89,18 @@ def indexar_documento(doc_id: int, *, file_path: str, converter, chunker,
     borrar_por_documento(qdrant, doc_id)
 
     try:
-        documento = contenidos.cargar_documento(doc_id) if desde_json else None
+        if documento is None and desde_json:
+            documento = contenidos.cargar_documento(doc_id)
         if documento is None:
+            if es_url(file_path):
+                # Docling descargaria la URL desde aqui, un proceso con acceso
+                # a la red interna. Las URL se leen con el extractor-web
+                # (paginas_web.leer_url) y llegan ya convertidas.
+                raise ValueError("Una URL no se convierte aqui: se lee con el extractor-web.")
             documento = converter.convert(file_path).document
 
         huella = hash_texto_normalizado(documento)
-        original = _guardar_huella(doc_id, huella, comprobar_duplicados)
+        original = _guardar_huella(doc_id, huella, comprobar_duplicados, excluir)
         if original is not None:
             contenidos.descartar(doc_id)
             return 0
@@ -96,7 +110,7 @@ def indexar_documento(doc_id: int, *, file_path: str, converter, chunker,
             documento=documento, chunker=chunker, file_path=file_path,
             name=nombre, type=tipo, documento_id=doc_id,
         )
-        if comprobar_duplicados and _parecido_pendiente(doc_id, records, qdrant):
+        if comprobar_duplicados and _parecido_pendiente(doc_id, records, qdrant, excluir):
             contenidos.guardar_pendiente(doc_id, documento)
             return 0
         embed_texts(
@@ -114,7 +128,7 @@ def indexar_documento(doc_id: int, *, file_path: str, converter, chunker,
     return len(chunks)
 
 
-def _guardar_huella(doc_id: int, huella: str, comprobar: bool) -> int | None:
+def _guardar_huella(doc_id: int, huella: str, comprobar: bool, excluir: int | None = None) -> int | None:
     """Guarda la huella de texto y, si otro documento ya la tiene, marca este
     como duplicado. Devuelve el id del original, o None si no hay."""
     with SessionLocal() as sesion:
@@ -125,18 +139,19 @@ def _guardar_huella(doc_id: int, huella: str, comprobar: bool) -> int | None:
         sesion.commit()
         if not comprobar:
             return None
-        original = document_crud.con_mismo_texto(sesion, huella, salvo=doc_id)
+        original = document_crud.con_mismo_texto(sesion, huella, salvo=doc_id, excluir=excluir)
         if original is None:
             return None
         document_crud.marcar_duplicado(sesion, doc, original.id)
         return original.id
 
 
-def _parecido_pendiente(doc_id: int, records: list[dict], qdrant) -> bool:
+def _parecido_pendiente(doc_id: int, records: list[dict], qdrant, excluir: int | None = None) -> bool:
     """Nivel 3. Si el documento se parece demasiado a uno indexado, lo deja
     pendiente de decision y devuelve True."""
     hashes = {r["hash_texto"] for r in records}
     solapes = solapes_por_documento(qdrant, hashes, salvo=doc_id)
+    solapes.pop(excluir, None)
     if not solapes:
         return False
 

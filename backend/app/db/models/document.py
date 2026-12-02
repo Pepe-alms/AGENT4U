@@ -1,5 +1,5 @@
 import datetime
-from sqlalchemy import String, Integer, DateTime, Float, Text
+from sqlalchemy import Boolean, String, Integer, DateTime, Float, Text, false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 class Base(DeclarativeBase):
@@ -33,3 +33,11 @@ class Document(Base):
     parecido_a: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pct_nuevo_en_antiguo: Mapped[float | None] = mapped_column(Float, nullable=True)
     pct_antiguo_en_nuevo: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Documentos de tipo url: que se leyo (siempre 'una-pagina': no se siguen
+    # enlaces) y cuantas paginas distintas enlaza el contenido sin leerlas.
+    # null en ficheros, y en enlaces_no_seguidos si la URL no era HTML.
+    alcance: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    enlaces_no_seguidos: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # La ultima actualizacion de esta URL encontro el mismo contenido y no se
+    # volvio a indexar. Se apaga en cuanto se indexa una version nueva.
+    sin_cambios: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
