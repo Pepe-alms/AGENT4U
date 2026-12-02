@@ -691,3 +691,83 @@ EventoSSE = Annotated[
 
 class EventoStream(RootModel[EventoSSE]):
     """Un evento cualquiera del stream, discriminado por el campo 'tipo'."""
+
+
+# --------------------------------------------------------------------------
+# Estadisticas
+# --------------------------------------------------------------------------
+
+TipoDocumento = Literal["fichero", "url"]
+
+
+class VentanaOut(BaseModel):
+    dias: int | None = Field(description="Dias hacia atras que cubre el uso; null = todo el historial.")
+    desde: datetime.datetime | None = Field(description="Inicio de la ventana; null = sin limite.")
+    hasta: datetime.datetime
+
+
+class PorEstadoOut(BaseModel):
+    estado: str
+    total: int
+
+
+class PorTipoOut(BaseModel):
+    tipo: TipoDocumento
+    total: int = Field(description="Documentos de este tipo, en cualquier estado.")
+    indexados: int
+
+
+class DocumentoIndexadoOut(BaseModel):
+    id: int
+    nombre: str
+    tipo: TipoDocumento
+    fragmentos: int
+    indexado_en: datetime.datetime | None = Field(description="La primera vez que quedo indexado.")
+
+
+class EstadisticasDocumentosOut(BaseModel):
+    total: int = Field(description="Documentos en cualquier estado.")
+    por_estado: list[PorEstadoOut]
+    por_tipo: list[PorTipoOut]
+    indexados: int
+    fragmentos: int = Field(description="Fragmentos de los documentos indexados.")
+    primero_indexado: datetime.datetime | None
+    ultimo_indexado: datetime.datetime | None
+    lista: list[DocumentoIndexadoOut] = Field(description="Los indexados, del mas reciente al mas antiguo.")
+
+
+class UsoDocumentoOut(BaseModel):
+    documento_id: int | None = Field(description="null si el documento se borro: queda su nombre.")
+    nombre: str
+    existe: bool = Field(description="False si el documento ya no existe.")
+    veces: int = Field(description="Respuestas en las que llego al modelo algun fragmento suyo.")
+    fragmentos: int = Field(description="Fragmentos suyos entregados al modelo, en total.")
+    ultima_vez: datetime.datetime
+    score_medio: float | None = Field(description="Media del score del cross-encoder de esos fragmentos.")
+
+
+class EstadisticasUsoOut(BaseModel):
+    documentos_recuperados: int = Field(description="Documentos distintos que llegaron al modelo en la ventana.")
+    mas_recuperados: list[UsoDocumentoOut]
+    menos_recuperados: list[UsoDocumentoOut] = Field(
+        description="Los menos usados de los que siguen indexados, sin repetir los de mas_recuperados.")
+
+
+class EstadisticasConsultasOut(BaseModel):
+    total: int
+    contexto_pobre: int = Field(description="El grafo concluyo que el contexto no bastaba.")
+    con_reescritura: int = Field(description="Necesitaron al menos una reescritura de la consulta.")
+    registro_desde: datetime.datetime | None = Field(
+        description="La primera consulta registrada, sin ventana. Antes no hay datos de uso.")
+
+
+class EstadisticasOut(BaseModel):
+    """Respuesta de ``GET /estadisticas``. Se mide lo que se entrega al modelo
+    (los fragmentos tras fusionar y recortar), no lo que el modelo cita."""
+
+    ventana: VentanaOut
+    documentos: EstadisticasDocumentosOut
+    uso: EstadisticasUsoOut
+    nunca_recuperados: list[DocumentoIndexadoOut] = Field(
+        description="Indexados que no llegaron al modelo ninguna vez en la ventana.")
+    consultas: EstadisticasConsultasOut
