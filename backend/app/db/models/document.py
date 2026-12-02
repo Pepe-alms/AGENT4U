@@ -41,3 +41,7 @@ class Document(Base):
     # La ultima actualizacion de esta URL encontro el mismo contenido y no se
     # volvio a indexar. Se apaga en cuanto se indexa una version nueva.
     sin_cambios: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # La primera vez que quedo indexado. No cambia al reindexarlo (scripts),
+    # para que "cuando entro" no se mueva; una URL actualizada es otra fila y
+    # tiene la suya. null si nunca se indexo.
+    indexado_en: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True, index=True)

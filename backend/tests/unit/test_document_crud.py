@@ -67,3 +67,14 @@ def test_contar_en_vuelo_solo_cuenta_en_cola_e_indexando(db):
     document_crud.marcar_indexado(db, doc3, num_chunks=5)
 
     assert document_crud.contar_en_vuelo(db) == 2
+
+
+def test_la_fecha_de_indexacion_es_la_primera_y_no_cambia_al_reindexar(db):
+    doc = document_crud.crear_documento(db, "/docs/f.pdf", "f.pdf", "pdf", 1)
+    assert doc.indexado_en is None
+
+    document_crud.marcar_indexado(db, doc, 3)
+    primera = doc.indexado_en
+    document_crud.marcar_indexado(db, doc, 4)
+
+    assert primera is not None and doc.indexado_en == primera
