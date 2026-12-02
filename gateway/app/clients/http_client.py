@@ -54,6 +54,18 @@ class HttpBackendClient:
         resp.raise_for_status()
         return resp.json()
 
+    # ── estadisticas ─────────────────────────────────────────────────
+
+    async def obtener_estadisticas(self, dias: int | None, limite: int) -> dict:
+        params = {"limite": limite}
+        if dias is not None:
+            params["dias"] = dias
+        resp = await self._client.get("/estadisticas", params=params)
+        if resp.status_code == 422:
+            raise BackendHttpError(422, "Ventana o limite fuera de rango.")
+        resp.raise_for_status()
+        return resp.json()
+
     # ── trabajos ─────────────────────────────────────────────────────
 
     async def obtener_trabajo(self, job_id: str) -> dict | None:

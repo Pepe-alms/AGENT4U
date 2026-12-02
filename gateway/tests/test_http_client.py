@@ -345,3 +345,30 @@ async def test_el_409_de_mismo_fichero_conserva_el_documento_coincidente():
     with pytest.raises(BackendHttpError) as excinfo:
         await _hacer_cliente(handler).indexar("/docs/x.pdf", "pdf", None)
     assert excinfo.value.extra == {"motivo": "mismo-fichero", "duplicado_de": cuerpo["duplicado_de"]}
+
+
+# ── obtener_estadisticas ────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_obtener_estadisticas_pasa_la_ventana_solo_si_la_hay():
+    vistas = []
+
+    def handler(request):
+        vistas.append(dict(request.url.params))
+        return httpx.Response(200, json={"ok": True})
+
+    cliente = _hacer_cliente(handler)
+    assert await cliente.obtener_estadisticas(30, 10) == {"ok": True}
+    await cliente.obtener_estadisticas(None, 5)
+
+    assert vistas == [{"limite": "10", "dias": "30"}, {"limite": "5"}]
+
+
+@pytest.mark.asyncio
+async def test_obtener_estadisticas_fuera_de_rango_es_422():
+    cliente = _hacer_cliente(lambda request: httpx.Response(422, json={"detail": []}))
+
+    with pytest.raises(BackendHttpError) as error:
+        await cliente.obtener_estadisticas(0, 10)
+    assert error.value.status == 422

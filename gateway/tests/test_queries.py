@@ -290,3 +290,47 @@ async def test_el_trabajo_de_una_url_sin_cambios_lo_dice(fake_client):
     assert result.data["trabajo"] == {
         "status": "indexado", "alcance": "una-pagina", "enlaces_no_seguidos": 23, "sin_cambios": True,
     }
+
+
+# ── estadisticas ─────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_estadisticas_con_su_ventana(fake_client):
+    result = await schema.execute(
+        """{ estadisticas(dias: 7, limite: 5) {
+            ventana { dias desde }
+            documentos { total indexados fragmentos por_estado { estado total } por_tipo { tipo indexados }
+                         lista { nombre indexado_en } }
+            uso { documentos_recuperados mas_recuperados { nombre veces score_medio }
+                  menos_recuperados { documento_id existe } }
+            nunca_recuperados { id }
+            consultas { total contexto_pobre con_reescritura registro_desde }
+        } }""",
+        context_value={"client": fake_client},
+    )
+
+    assert result.errors is None
+    e = result.data["estadisticas"]
+    assert fake_client.estadisticas_pedidas == (7, 5)
+    assert e["ventana"] == {"dias": 7, "desde": "2026-11-25T12:00:00"}
+    assert e["documentos"]["por_estado"][0] == {"estado": "indexado", "total": 1}
+    assert e["uso"]["mas_recuperados"] == [{"nombre": "cap.pdf", "veces": 3, "score_medio": 4.5}]
+    assert e["uso"]["menos_recuperados"] == [{"documento_id": None, "existe": False}]
+    assert e["consultas"]["contexto_pobre"] == 1
+
+
+@pytest.mark.asyncio
+async def test_estadisticas_sin_ventana_pide_todo(fake_client):
+    result = await schema.execute("{ estadisticas { ventana { dias } } }", context_value={"client": fake_client})
+
+    assert result.errors is None
+    assert fake_client.estadisticas_pedidas == (None, 10)
+
+
+@pytest.mark.asyncio
+async def test_estadisticas_con_una_ventana_invalida_da_error_con_su_status(fake_client):
+    result = await schema.execute("{ estadisticas(dias: 0) { ventana { dias } } }",
+                                  context_value={"client": fake_client})
+
+    assert result.errors[0].extensions["status"] == 422

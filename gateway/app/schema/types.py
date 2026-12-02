@@ -163,3 +163,90 @@ class DocumentoEliminado:
 class ConversacionEliminada:
     status: str
     id: int
+
+
+# ── estadisticas ─────────────────────────────────────────────────────
+# Lo que mide GET /estadisticas: lo que se entrega al modelo (los fragmentos
+# tras fusionar y recortar), no lo que el modelo acaba citando.
+
+
+@strawberry.type
+class Ventana:
+    # null = todo el historial.
+    dias: int | None
+    desde: str | None
+    hasta: str
+
+
+@strawberry.type
+class PorEstado:
+    estado: str
+    total: int
+
+
+@strawberry.type
+class PorTipo:
+    # 'fichero' o 'url'.
+    tipo: str
+    total: int
+    indexados: int
+
+
+@strawberry.type
+class DocumentoIndexado:
+    id: int
+    nombre: str
+    tipo: str
+    fragmentos: int
+    # La primera vez que quedo indexado.
+    indexado_en: str | None
+
+
+@strawberry.type
+class EstadisticasDocumentos:
+    total: int
+    por_estado: list[PorEstado]
+    por_tipo: list[PorTipo]
+    indexados: int
+    fragmentos: int
+    primero_indexado: str | None
+    ultimo_indexado: str | None
+    lista: list[DocumentoIndexado]
+
+
+@strawberry.type
+class UsoDocumento:
+    # null si el documento se borro: queda el nombre que tenia.
+    documento_id: int | None
+    nombre: str
+    existe: bool
+    # Respuestas en las que llego al modelo algun fragmento suyo.
+    veces: int
+    fragmentos: int
+    ultima_vez: str
+    score_medio: float | None
+
+
+@strawberry.type
+class EstadisticasUso:
+    documentos_recuperados: int
+    mas_recuperados: list[UsoDocumento]
+    menos_recuperados: list[UsoDocumento]
+
+
+@strawberry.type
+class EstadisticasConsultas:
+    total: int
+    contexto_pobre: int
+    con_reescritura: int
+    # La primera consulta registrada: antes no hay datos de uso.
+    registro_desde: str | None
+
+
+@strawberry.type
+class Estadisticas:
+    ventana: Ventana
+    documentos: EstadisticasDocumentos
+    uso: EstadisticasUso
+    nunca_recuperados: list[DocumentoIndexado]
+    consultas: EstadisticasConsultas
