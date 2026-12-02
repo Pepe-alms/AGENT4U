@@ -20,6 +20,7 @@ from sqlalchemy.pool import StaticPool
 # Importar el modulo de conversaciones registra sus tablas en el mismo Base.
 from app.db.crud import document as document_crud
 from app.db.models import conversation as _conversation_models  # noqa: F401
+from app.db.models import registro as _registro_models  # noqa: F401
 from app.db.models.document import Base
 
 
@@ -100,6 +101,11 @@ def nunca_la_base_de_datos_real(monkeypatch, engine, session_factory, tmp_path):
     monkeypatch.setattr(indexacion, "SessionLocal", session_factory)
     monkeypatch.setattr(cola_arq, "SessionLocal", session_factory)
     monkeypatch.setattr(worker_jobs, "SessionLocal", session_factory)
+    # El registro de recuperaciones escribe con su sesion y en otro hilo: en
+    # los tests, en la base en memoria y sin hilo, para poder mirarlo al acabar.
+    import app.services.registro as registro
+    monkeypatch.setattr(registro, "SessionLocal", session_factory)
+    monkeypatch.setattr(registro, "en_segundo_plano", lambda funcion, *args: funcion(*args))
     # migrar() sin motor usa este: que un arranque llamado por error desde un
     # test migre la base en memoria y no agent4u.db.
     import app.db.session as sesion_db

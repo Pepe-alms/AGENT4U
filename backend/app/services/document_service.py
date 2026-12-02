@@ -6,7 +6,7 @@ import uuid
 from app.core.exceptions import DocumentoNoEncontrado, SinContenidoGuardado, SinDecisionPendiente
 from app.db.models.document import Document
 from app.rag.vectorization import borrar_por_documento
-from app.services import contenidos
+from app.services import contenidos, registro
 from app.services.subidas import borrar_fichero_subido
 
 
@@ -44,6 +44,8 @@ def eliminar_documento(db: Session, qdrant, documento_id: int) -> Document | Non
     origen = doc.origin
     if not borrar_por_documento(qdrant, doc_id):
         return None
+    # Su historial de recuperaciones se conserva, con el nombre guardado.
+    registro.desligar_documento(db, doc_id)
     document_crud.eliminar_documento(db, doc)
     contenidos.borrar(doc_id)
     # Lo ultimo: solo con la fila ya borrada, y solo si es una subida.
