@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { Cover, type FormaCover, type PaletaCover } from '@/sitio/componentes/Cover';
 import { Revelar } from '@/sitio/componentes/Revelar';
 
@@ -12,12 +14,19 @@ export function CabeceraPagina({
   entradilla,
   paleta,
   forma,
+  aviso,
 }: {
   eyebrow: string;
   titulo: string;
   entradilla: string;
   paleta: PaletaCover;
   forma?: FormaCover;
+  /**
+   * Lo que la pagina tiene que decir antes que nada (un error, una carga): va
+   * entre la entradilla y la portada para que se vea sin hacer scroll. Sin
+   * `Revelar`, para que no espere a una animacion.
+   */
+  aviso?: ReactNode;
 }) {
   return (
     <header className="flex flex-col gap-8 pt-12 pb-4 sm:pt-16">
@@ -39,6 +48,8 @@ export function CabeceraPagina({
           <p className="max-w-[58ch] text-suave">{entradilla}</p>
         </Revelar>
       </div>
+
+      {aviso}
 
       <Revelar indice={3}>
         <Cover variante={paleta} forma={forma} ratio="16/9" />

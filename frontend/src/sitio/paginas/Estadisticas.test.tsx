@@ -139,7 +139,10 @@ describe('Estadisticas', () => {
     pedir.mockReturnValue(new Promise(() => {}));
     montar();
 
-    expect(screen.getByText(/Cargando las estadísticas/)).toBeInTheDocument();
+    // Una vez visible arriba (oculta a lectores) y otra en la región viva.
+    const [visible, viva] = screen.getAllByText(/Cargando las estadísticas/);
+    expect(visible).toHaveAttribute('aria-hidden', 'true');
+    expect(viva).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByText(/no lo que el modelo acaba citando/)).toBeInTheDocument();
     expect(pedir).toHaveBeenCalledWith(30, expect.anything());
   });
@@ -220,6 +223,8 @@ describe('Estadisticas', () => {
 
     const aviso = await screen.findByRole('alert');
     expect(aviso).toHaveTextContent('el gateway está arrancado');
+    // En la cabecera, antes de la portada, y no debajo.
+    expect(aviso.closest('header')).not.toBeNull();
     expect(pedir).toHaveBeenCalledWith(null, expect.anything());
 
     await userEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }));

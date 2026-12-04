@@ -19,6 +19,7 @@ import { ErrorApi } from '@/shared/api/errores';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { Skeleton } from '@/shared/ui/Skeleton';
+import { Spinner } from '@/shared/ui/Spinner';
 import {
   QUE_SE_MIDE,
   VENTANAS,
@@ -595,6 +596,19 @@ function Esqueleto() {
   );
 }
 
+/**
+ * La carga, visible arriba: el esqueleto queda debajo de la portada, fuera de
+ * la pantalla en un portatil. Oculto a lectores, que ya oyen la region viva.
+ */
+function Cargando() {
+  return (
+    <p className="flex items-center gap-3 text-[0.9375rem] text-suave" aria-hidden="true">
+      <Spinner tamano="sm" />
+      Cargando las estadísticas…
+    </p>
+  );
+}
+
 function mensajeDeError(error: unknown): string {
   if (error instanceof ErrorApi) {
     if (error.tipo === 'red')
@@ -714,10 +728,15 @@ function Estadisticas() {
   // "Hace 3 días" se cuenta desde la hora del servidor, no la del navegador.
   const ahora = datos ? new Date(datos.ventana.hasta) : new Date();
 
+  // El error y la primera carga van en la cabecera, antes de la portada: aquí
+  // abajo quedarían fuera de la pantalla y parecería que no pasa nada.
+  let aviso: ReactNode = null;
   let contenido: ReactNode;
   if (carga.fase === 'error') {
-    contenido = <SinConexion error={carga.error} onReintentar={reintentar} />;
+    aviso = <SinConexion error={carga.error} onReintentar={reintentar} />;
+    contenido = null;
   } else if (!datos) {
+    aviso = <Cargando />;
     contenido = <Esqueleto />;
   } else if (datos.documentos.total === 0 && datos.consultas.registro_desde === null) {
     contenido = <SistemaVacio />;
@@ -744,6 +763,7 @@ function Estadisticas() {
         entradilla={ruta.entradilla!}
         paleta={ruta.paleta!}
         forma={ruta.forma}
+        aviso={aviso}
       />
 
       <section

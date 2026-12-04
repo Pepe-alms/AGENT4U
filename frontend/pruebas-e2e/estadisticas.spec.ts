@@ -171,6 +171,9 @@ test('si el gateway no responde lo dice sin romper la página, y se puede reinte
 
   const aviso = page.getByRole('alert');
   await expect(aviso).toContainText('No se han podido cargar las estadísticas');
+  // Sin hacer scroll: entero dentro de la pantalla al llegar.
+  await expect(aviso).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   // La cabecera y la navegación siguen ahí.
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByRole('contentinfo')).toBeVisible();
@@ -224,4 +227,19 @@ test('una pregunta sin contexto lleva a su conversación en el agente', async ({
   await expect(
     page.getByRole('main').getByText('¿Horario de la biblioteca?'),
   ).toBeVisible();
+});
+
+test('mientras carga se ve sin hacer scroll', async ({ page }) => {
+  let soltar = () => {};
+  const espera = new Promise<void>((r) => (soltar = r));
+  await interceptar(page, async (route) => {
+    await espera;
+    await route.fulfill({ json: { data: { estadisticas: CON_USO } } });
+  });
+
+  await page.goto('/estadisticas');
+
+  await expect(page.getByText('Cargando las estadísticas…')).toBeInViewport({ ratio: 1 });
+  soltar();
+  await expect(page.getByText('Cargando las estadísticas…')).toHaveCount(0);
 });
