@@ -160,7 +160,13 @@ def _ruta_segura(nombre_cliente: str | None, carpeta: Path) -> Path:
     responses={
         **RESPUESTAS_COMUNES,
         **RESPUESTAS_FICHERO,
-        400: {"model": ErrorOut, "description": "El fichero no existe o no se puede leer."},
+        400: {
+            "model": ErrorOut,
+            "description": (
+                "El fichero no existe o no se puede leer, o es una URL "
+                "(las URL van por POST /indexar-url)."
+            ),
+        },
     },
 )
 async def indexar(
@@ -168,6 +174,17 @@ async def indexar(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
 ):
+    # Una URL aqui acabaria en el worker como si fuera una ruta. Se dice de
+    # entrada por donde va, antes que un "no existe el fichero" que confunde.
+    if urlsplit(body.file_path.strip()).scheme.lower() in ("http", "https"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"'{body.file_path.strip()}' es una URL, no una ruta de fichero. "
+                "Para indexar una URL usa POST /indexar-url."
+            ),
+        )
+
     cola: ColaIndexacion = request.app.state.cola
     await _comprobar_cupo(cola)
 

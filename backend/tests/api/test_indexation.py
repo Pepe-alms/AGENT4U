@@ -8,6 +8,8 @@ traduccion a codigos HTTP y que los ficheros quedan en su sitio.
 import uuid
 from pathlib import Path
 
+import pytest
+
 from app.core.config import get_settings
 from app.db.crud import document as document_crud
 
@@ -221,6 +223,17 @@ def test_indexar_una_ruta_que_no_existe_responde_400_sin_encolar(client, db):
     respuesta = client.post("/indexar", json={"file_path": "/no/existe.pdf", "type": "pdf"})
 
     assert respuesta.status_code == 400
+    assert document_crud.listar_documentos(db) == []
+
+
+@pytest.mark.parametrize(
+    "url", ["https://example.com/manual.pdf", "http://example.com", " HTTPS://example.com/x "]
+)
+def test_indexar_una_url_como_ruta_responde_400_y_dice_que_se_usa_indexar_url(client, db, url):
+    respuesta = client.post("/indexar", json={"file_path": url, "type": "pdf"})
+
+    assert respuesta.status_code == 400
+    assert "/indexar-url" in respuesta.json()["detail"]
     assert document_crud.listar_documentos(db) == []
 
 
