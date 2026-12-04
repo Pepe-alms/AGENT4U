@@ -80,6 +80,14 @@ const CON_USO = {
     contexto_pobre: 3,
     con_reescritura: 2,
     registro_desde: '2026-11-15T09:00:00',
+    pobres_recientes: [
+      {
+        fecha: '2026-12-01T09:30:00',
+        pregunta: '¿Qué dice el RGPD sobre las cookies?' as string | null,
+        reescrituras: 2,
+        conversacion_id: null as number | null,
+      },
+    ],
   },
 };
 
@@ -139,6 +147,11 @@ test('con uso enseña qué usa y qué no, y el periodo va en la URL', async ({ p
   await expect(mas.getByText('7 respuestas')).toBeVisible();
   await expect(page.getByText('olvidado.pdf').last()).toBeVisible();
   await expect(page.getByText('con contexto pobre')).toBeVisible();
+  await expect(
+    page
+      .getByRole('list', { name: 'Preguntas sin contexto' })
+      .getByText('¿Qué dice el RGPD sobre las cookies?'),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: '7 días' }).click();
   await expect(page).toHaveURL(/ventana=7/);
@@ -166,5 +179,49 @@ test('si el gateway no responde lo dice sin romper la página, y se puede reinte
   await aviso.getByRole('button', { name: 'Reintentar' }).click();
   await expect(
     page.getByRole('heading', { name: 'Qué usa el RAG', exact: true }),
+  ).toBeVisible();
+});
+
+test('una pregunta sin contexto lleva a su conversación en el agente', async ({
+  page,
+  request,
+}, info) => {
+  // Una conversación de verdad en el servidor falso, para que la app la abra.
+  const sesion = {
+    'x-sesion-prueba': `estadisticas-${info.project.name}-${info.testId}`,
+  };
+  const stream = await request.post(`${API}/preguntar`, {
+    headers: sesion,
+    data: { query: '¿Horario de la biblioteca?' },
+  });
+  const inicio = JSON.parse(
+    (await stream.text()).split('\n\n')[0]!.replace('data: ', ''),
+  );
+  const conversacion = inicio.conversacion_id as number;
+
+  const datos = structuredClone(CON_USO);
+  datos.consultas.pobres_recientes = [
+    {
+      fecha: '2026-12-01T09:30:00',
+      pregunta: '¿Horario de la biblioteca?',
+      reescrituras: 1,
+      conversacion_id: conversacion,
+    },
+  ];
+  await interceptar(page, (route) =>
+    route.fulfill({ json: { data: { estadisticas: datos } } }),
+  );
+
+  await page.goto('/estadisticas');
+  const fila = page
+    .getByRole('list', { name: 'Preguntas sin contexto' })
+    .getByRole('listitem')
+    .filter({ hasText: '¿Horario de la biblioteca?' });
+  await fila.getByRole('link', { name: 'Ver la conversación' }).click();
+
+  // La aplicación abre ese hilo y quita el parámetro de la URL.
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(
+    page.getByRole('main').getByText('¿Horario de la biblioteca?'),
   ).toBeVisible();
 });

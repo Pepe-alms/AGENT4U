@@ -33,6 +33,16 @@ export const PARAM_PREGUNTA = 'q';
 export const rutaAppConPregunta = (pregunta: string): string =>
   `${RUTA_APP}?${new URLSearchParams({ [PARAM_PREGUNTA]: pregunta })}`;
 
+/**
+ * Parametro con el que el sitio abre una conversacion concreta en la
+ * aplicacion (las preguntas sin respuesta de /estadisticas). Igual que la
+ * pregunta: la aplicacion lo lee al arrancar, abre ese hilo y lo quita.
+ */
+export const PARAM_CONVERSACION = 'conversacion';
+
+export const rutaAppConConversacion = (id: number): string =>
+  `${RUTA_APP}?${new URLSearchParams({ [PARAM_CONVERSACION]: String(id) })}`;
+
 /** El visor de un documento: dentro de /app, por encima del chat. */
 export const RUTA_DOCUMENTO = 'documentos/:id';
 

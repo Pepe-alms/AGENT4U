@@ -68,6 +68,19 @@ export function fecha(iso: string): string {
   return FECHA.format(new Date(iso));
 }
 
+const FECHA_Y_HORA = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** "1 dic 2026, 09:30": dos preguntas del mismo dia se distinguen por la hora. */
+export function fechaYHora(iso: string): string {
+  return FECHA_Y_HORA.format(new Date(iso));
+}
+
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** "hoy", "ayer", "hace 5 días", "hace 3 meses", "hace 2 años". */

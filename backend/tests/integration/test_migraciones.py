@@ -203,3 +203,34 @@ def test_la_0006_da_fecha_de_indexacion_a_los_indexados_que_ya_habia(motor):
     with motor.connect() as c:
         filas = c.execute(text("SELECT id, indexado_en FROM documents ORDER BY id")).all()
     assert [tuple(f) for f in filas] == [(1, "2026-01-01 10:00:00"), (2, None)]
+
+
+def test_la_0007_recupera_la_pregunta_de_las_consultas_que_ya_habia(motor):
+    from alembic import command
+
+    from app.db.migrar import _config
+
+    with motor.begin() as c:
+        command.upgrade(_config(c), "0006")
+        c.execute(text(
+            "INSERT INTO conversaciones (id, titulo, usuario, creada_en, actualizada_en) "
+            "VALUES (11111, 't', 'local', '2026-12-01 09:00:00', '2026-12-01 09:00:00')"
+        ))
+        c.execute(text(
+            "INSERT INTO mensajes (conversacion_id, rol, contenido, creado_en) VALUES "
+            "(11111, 'user', 'primera', '2026-12-01 10:00:00'), "
+            "(11111, 'assistant', 'respuesta', '2026-12-01 10:00:05'), "
+            "(11111, 'user', 'segunda', '2026-12-01 11:00:00')"
+        ))
+        c.execute(text(
+            "INSERT INTO consultas (id, conversacion_id, fecha, contexto_pobre, reescrituras, fragmentos) VALUES "
+            "(1, 11111, '2026-12-01 10:00:01', 1, 0, 0), "
+            "(2, 11111, '2026-12-01 11:00:01', 0, 0, 3), "
+            "(3, 22222, '2026-12-01 12:00:00', 1, 0, 0)"
+        ))
+
+    migrar(motor)
+
+    with motor.connect() as c:
+        filas = c.execute(text("SELECT id, pregunta FROM consultas ORDER BY id")).all()
+    assert [tuple(f) for f in filas] == [(1, "primera"), (2, "segunda"), (3, None)]

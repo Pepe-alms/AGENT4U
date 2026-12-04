@@ -164,7 +164,9 @@ class FakeBackendClient:
             },
             "nunca_recuperados": [],
             "consultas": {"total": 4, "contexto_pobre": 1, "con_reescritura": 2,
-                          "registro_desde": "2026-11-20T09:00:00"},
+                          "registro_desde": "2026-11-20T09:00:00",
+                          "pobres_recientes": [{"fecha": "2026-12-01T09:30:00", "pregunta": "¿Qué dice el RGPD?",
+                                                "reescrituras": 2, "conversacion_id": 54321}]},
         }
 
     # ── salud ────────────────────────────────────────────────────────

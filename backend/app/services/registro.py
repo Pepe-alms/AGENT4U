@@ -21,7 +21,7 @@ from app.db.session import SessionLocal
 logger = logging.getLogger(__name__)
 
 
-def registrar_respuesta(conversacion_id: int | None, chunks: list[dict],
+def registrar_respuesta(conversacion_id: int | None, pregunta: str | None, chunks: list[dict],
                         contexto_pobre: bool, reescrituras: int) -> None:
     """Una fila por consulta y una por fragmento entregado, en orden.
 
@@ -37,6 +37,7 @@ def registrar_respuesta(conversacion_id: int | None, chunks: list[dict],
             nombres = dict(sesion.query(Document.id, Document.name).filter(Document.id.in_(ids)).all()) if ids else {}
             consulta = Consulta(
                 conversacion_id=conversacion_id,
+                pregunta=pregunta,
                 contexto_pobre=bool(contexto_pobre),
                 reescrituras=int(reescrituras or 0),
                 fragmentos=len(chunks),

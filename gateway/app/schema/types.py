@@ -235,12 +235,24 @@ class EstadisticasUso:
 
 
 @strawberry.type
+class PreguntaPobre:
+    fecha: str
+    # Lo que escribio el usuario. null en consultas antiguas sin emparejar.
+    pregunta: str | None
+    reescrituras: int
+    # null si la conversacion ya no existe.
+    conversacion_id: int | None
+
+
+@strawberry.type
 class EstadisticasConsultas:
     total: int
     contexto_pobre: int
     con_reescritura: int
     # La primera consulta registrada: antes no hay datos de uso.
     registro_desde: str | None
+    # Las ultimas de la ventana que acabaron con contexto pobre.
+    pobres_recientes: list[PreguntaPobre]
 
 
 @strawberry.type

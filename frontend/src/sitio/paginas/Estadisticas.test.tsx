@@ -25,7 +25,13 @@ const VACIO: Datos = {
   },
   uso: { documentos_recuperados: 0, mas_recuperados: [], menos_recuperados: [] },
   nunca_recuperados: [],
-  consultas: { total: 0, contexto_pobre: 0, con_reescritura: 0, registro_desde: null },
+  consultas: {
+    total: 0,
+    contexto_pobre: 0,
+    con_reescritura: 0,
+    registro_desde: null,
+    pobres_recientes: [],
+  },
 };
 
 const doc = (id: number, nombre: string, indexado_en: string) => ({
@@ -89,9 +95,29 @@ const CON_USO: Datos = {
   nunca_recuperados: [doc(1, 'a.pdf', '2026-11-01T10:00:00')],
   consultas: {
     total: 8,
-    contexto_pobre: 2,
+    contexto_pobre: 3,
     con_reescritura: 1,
     registro_desde: '2026-11-15T09:00:00',
+    pobres_recientes: [
+      {
+        fecha: '2026-12-01T09:30:00',
+        pregunta: '¿Qué dice el RGPD sobre las cookies?',
+        reescrituras: 2,
+        conversacion_id: 54321,
+      },
+      {
+        fecha: '2026-11-28T18:00:00',
+        pregunta: '¿Horario de la biblioteca?',
+        reescrituras: 0,
+        conversacion_id: null,
+      },
+      {
+        fecha: '2026-11-16T10:00:00',
+        pregunta: null,
+        reescrituras: 0,
+        conversacion_id: null,
+      },
+    ],
   },
 };
 
@@ -154,6 +180,22 @@ describe('Estadisticas', () => {
     expect(screen.getByText(/Hay registro desde el/)).toBeInTheDocument();
     expect(screen.getByText(/1 documento indexado no ha llegado/)).toBeInTheDocument();
     expect(screen.getByText('con contexto pobre')).toBeInTheDocument();
+  });
+
+  it('enseña las preguntas que acabaron con contexto pobre, con su conversación si sigue', async () => {
+    pedir.mockResolvedValue(CON_USO);
+    montar();
+
+    const lista = await screen.findByRole('list', { name: 'Preguntas sin contexto' });
+    const [rgpd, biblioteca, antigua] = within(lista).getAllByRole('listitem');
+    expect(rgpd).toHaveTextContent('¿Qué dice el RGPD sobre las cookies?');
+    expect(rgpd).toHaveTextContent('2 reescrituras');
+    expect(
+      within(rgpd!).getByRole('link', { name: 'Ver la conversación' }),
+    ).toHaveAttribute('href', '/app?conversacion=54321');
+    expect(biblioteca).toHaveTextContent('conversación borrada');
+    expect(within(biblioteca!).queryByRole('link')).not.toBeInTheDocument();
+    expect(antigua).toHaveTextContent('Pregunta no guardada');
   });
 
   it('cambiar de periodo vuelve a pedir y lo deja en la URL', async () => {

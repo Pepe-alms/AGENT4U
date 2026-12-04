@@ -26,6 +26,15 @@ export type UsoDocumento = {
   score_medio: number | null;
 };
 
+export type PreguntaPobre = {
+  fecha: string;
+  /** Lo que escribio el usuario. null en consultas antiguas sin emparejar. */
+  pregunta: string | null;
+  reescrituras: number;
+  /** null si la conversacion ya no existe. */
+  conversacion_id: number | null;
+};
+
 export type Estadisticas = {
   ventana: { dias: number | null; desde: string | null; hasta: string };
   documentos: {
@@ -50,6 +59,8 @@ export type Estadisticas = {
     con_reescritura: number;
     /** La primera consulta registrada. Antes no hay datos de uso. */
     registro_desde: string | null;
+    /** Las ultimas de la ventana que acabaron con contexto pobre. */
+    pobres_recientes: PreguntaPobre[];
   };
 };
 
@@ -71,7 +82,10 @@ const QUERY = `query($dias: Int, $limite: Int!) {
       menos_recuperados { ${USO} }
     }
     nunca_recuperados { ${DOCUMENTO} }
-    consultas { total contexto_pobre con_reescritura registro_desde }
+    consultas {
+      total contexto_pobre con_reescritura registro_desde
+      pobres_recientes { fecha pregunta reescrituras conversacion_id }
+    }
   }
 }`;
 

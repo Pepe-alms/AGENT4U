@@ -305,7 +305,8 @@ async def test_estadisticas_con_su_ventana(fake_client):
             uso { documentos_recuperados mas_recuperados { nombre veces score_medio }
                   menos_recuperados { documento_id existe } }
             nunca_recuperados { id }
-            consultas { total contexto_pobre con_reescritura registro_desde }
+            consultas { total contexto_pobre con_reescritura registro_desde
+                        pobres_recientes { fecha pregunta reescrituras conversacion_id } }
         } }""",
         context_value={"client": fake_client},
     )
@@ -318,6 +319,9 @@ async def test_estadisticas_con_su_ventana(fake_client):
     assert e["uso"]["mas_recuperados"] == [{"nombre": "cap.pdf", "veces": 3, "score_medio": 4.5}]
     assert e["uso"]["menos_recuperados"] == [{"documento_id": None, "existe": False}]
     assert e["consultas"]["contexto_pobre"] == 1
+    assert e["consultas"]["pobres_recientes"] == [
+        {"fecha": "2026-12-01T09:30:00", "pregunta": "¿Qué dice el RGPD?", "reescrituras": 2,
+         "conversacion_id": 54321}]
 
 
 @pytest.mark.asyncio

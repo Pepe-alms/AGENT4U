@@ -7,11 +7,12 @@ import { AnteriorSiguiente } from '@/sitio/componentes/AnteriorSiguiente';
 import { CabeceraPagina } from '@/sitio/componentes/CabeceraPagina';
 import { Migas } from '@/sitio/componentes/Migas';
 import { Revelar } from '@/sitio/componentes/Revelar';
-import { RUTA_APP, rutaPorId } from '@/routes';
+import { RUTA_APP, rutaAppConConversacion, rutaPorId } from '@/routes';
 import {
   obtenerEstadisticas,
   type DocumentoIndexado,
   type Estadisticas as Datos,
+  type PreguntaPobre,
   type UsoDocumento,
 } from '@/shared/api/estadisticas';
 import { ErrorApi } from '@/shared/api/errores';
@@ -23,6 +24,7 @@ import {
   VENTANAS,
   etiquetaEstado,
   fecha,
+  fechaYHora,
   haceCuanto,
   plural,
   porcentaje,
@@ -516,7 +518,61 @@ function QueNoEsta({ datos, ventana }: { datos: Datos; ventana: Ventana }) {
           />
         </dl>
       )}
+
+      {consultas.pobres_recientes.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-[1.0625rem] font-medium tracking-[-0.01em]">
+            {consultas.contexto_pobre > consultas.pobres_recientes.length
+              ? `Las ${consultas.pobres_recientes.length} últimas que no encontraron respuesta`
+              : 'Las que no encontraron respuesta'}
+          </h3>
+          <p className="text-[0.875rem] text-suave">
+            Lo que se preguntó y no estaba en los documentos: lo que falta por indexar.
+          </p>
+          <ol
+            className="flex flex-col divide-y divide-borde"
+            aria-label="Preguntas sin contexto"
+          >
+            {consultas.pobres_recientes.map((c, i) => (
+              <FilaPreguntaPobre key={`${c.fecha}-${i}`} consulta={c} />
+            ))}
+          </ol>
+        </div>
+      ) : null}
     </Seccion>
+  );
+}
+
+/** Una pregunta que acabo con contexto pobre, con su fecha y su conversacion. */
+function FilaPreguntaPobre({ consulta }: { consulta: PreguntaPobre }) {
+  return (
+    <li className="flex flex-col gap-1 py-3">
+      {consulta.pregunta ? (
+        <q className="text-[0.9375rem] [quotes:none]">{consulta.pregunta}</q>
+      ) : (
+        <span className="text-[0.9375rem] text-tenue italic">
+          Pregunta no guardada (anterior al registro de preguntas)
+        </span>
+      )}
+      <span className="flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-tenue">
+        <time dateTime={consulta.fecha}>{fechaYHora(consulta.fecha)}</time>
+        {consulta.reescrituras > 0 ? (
+          <span>· {plural(consulta.reescrituras, 'reescritura', 'reescrituras')}</span>
+        ) : null}
+        <span>·</span>
+        {consulta.conversacion_id !== null ? (
+          // La aplicacion es otro arbol: `<a>` y no `<Link>`.
+          <a
+            href={rutaAppConConversacion(consulta.conversacion_id)}
+            className={`rounded-s font-medium text-suave underline underline-offset-2 hover:text-texto ${FOCO}`}
+          >
+            Ver la conversación
+          </a>
+        ) : (
+          <span>conversación borrada</span>
+        )}
+      </span>
+    </li>
   );
 }
 

@@ -383,6 +383,7 @@ async function manejarGraphQL(req, res, sesion) {
             contexto_pobre: 0,
             con_reescritura: 0,
             registro_desde: null,
+            pobres_recientes: [],
           },
         },
       });

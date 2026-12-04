@@ -119,8 +119,16 @@ test('ningún enlace interno lleva a la 404', async ({ page }) => {
     const destinos = await page.evaluate(() =>
       [...document.querySelectorAll('a[href]')]
         .map((a) => a.getAttribute('href') ?? '')
-        // Internas, sin el enlace de salto ni la aplicación, que es otro árbol.
-        .filter((h) => h.startsWith('/') && !h.startsWith('//') && h !== '/app'),
+        // Internas, sin el enlace de salto ni la aplicación, que es otro árbol
+        // (tampoco con parámetros: /app?conversacion=… desde estadísticas).
+        .filter(
+          (h) =>
+            h.startsWith('/') &&
+            !h.startsWith('//') &&
+            h !== '/app' &&
+            !h.startsWith('/app?') &&
+            !h.startsWith('/app/'),
+        ),
     );
 
     for (const destino of destinos) {

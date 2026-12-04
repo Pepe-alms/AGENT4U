@@ -11,6 +11,7 @@ import datetime
 from sqlalchemy import case, distinct, exists, func, select
 from sqlalchemy.orm import Session
 
+from app.db.models.conversation import Conversacion
 from app.db.models.document import Document
 from app.db.models.registro import Consulta, Recuperacion
 
@@ -27,7 +28,7 @@ def calcular(db: Session, dias: int | None = None, limite: int = 10,
         "documentos": _documentos(db),
         "uso": _uso(db, desde, limite),
         "nunca_recuperados": _nunca_recuperados(db, desde),
-        "consultas": _consultas(db, desde),
+        "consultas": _consultas(db, desde, limite),
     }
 
 
@@ -126,14 +127,31 @@ def _nunca_recuperados(db: Session, desde: datetime.datetime | None) -> list[dic
     return [{"id": i, "nombre": n, "tipo": t, "fragmentos": f, "indexado_en": en} for i, n, t, f, en in filas]
 
 
-def _consultas(db: Session, desde: datetime.datetime | None) -> dict:
+def _consultas(db: Session, desde: datetime.datetime | None, limite: int) -> dict:
     c = Consulta
+    en_ventana = [c.fecha >= desde] if desde else []
     total, pobres, reescritas = db.execute(
         select(func.count(), func.count().filter(c.contexto_pobre), func.count().filter(c.reescrituras > 0))
-        .where(*([c.fecha >= desde] if desde else []))
+        .where(*en_ventana)
     ).one()
+    # Las ultimas preguntas que acabaron con contexto pobre: lo que se
+    # pregunta y no esta, que es lo que dice que falta indexar. La
+    # conversacion solo se da si sigue existiendo, para poder enlazarla.
+    recientes = db.execute(
+        select(c.fecha, c.pregunta, c.reescrituras, Conversacion.id)
+        .outerjoin(Conversacion, Conversacion.id == c.conversacion_id)
+        .where(c.contexto_pobre, *en_ventana)
+        .order_by(c.fecha.desc(), c.id.desc())
+        .limit(limite)
+    ).all()
     # Desde cuando hay registro, sin ventana: antes de esa fecha no se sabe
     # nada del uso, y la pantalla tiene que poder decirlo.
     registro_desde = db.execute(select(func.min(c.fecha))).scalar_one()
-    return {"total": total, "contexto_pobre": pobres, "con_reescritura": reescritas,
-            "registro_desde": registro_desde}
+    return {
+        "total": total, "contexto_pobre": pobres, "con_reescritura": reescritas,
+        "registro_desde": registro_desde,
+        "pobres_recientes": [
+            {"fecha": f, "pregunta": p, "reescrituras": r, "conversacion_id": conv}
+            for f, p, r, conv in recientes
+        ],
+    }

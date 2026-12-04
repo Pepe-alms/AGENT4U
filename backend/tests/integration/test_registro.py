@@ -52,6 +52,8 @@ def test_cada_fragmento_entregado_queda_registrado_en_orden(db, llm, session_fac
     conversacion = eventos[0]["conversacion_id"]
     assert (consulta.conversacion_id, consulta.fragmentos, consulta.contexto_pobre, consulta.reescrituras) == (
         conversacion, 3, False, 0)
+    # La pregunta tal como la escribio el usuario, no la reformulada.
+    assert consulta.pregunta == "¿Que es CAP?"
     assert [(f.documento_id, f.nombre_documento, f.posicion, f.score) for f in filas] == [
         (b.id, "Nombre de ahora", 1, 7.5), (a.id, "a.pdf", 2, 2.0), (b.id, "Nombre de ahora", 3, -1.0)]
     assert all(f.consulta_id == consulta.id and f.conversacion_id == conversacion for f in filas)
@@ -139,6 +141,16 @@ def test_el_registro_va_en_otro_hilo_y_no_retiene_la_respuesta():
     soltar.set()
     hilo.join(1)
     assert not hilo.is_alive()
+
+
+def test_la_pregunta_sobrevive_a_borrar_su_conversacion(db, llm, session_factory, parsear_sse):
+    from app.db.crud import conversation as conversation_crud
+
+    eventos = parsear_sse(preguntar(db, grafo_con([], {"evaluar": {"contexto_pobre": True, "valor_maximo": -9}})))
+    conversation_crud.eliminar_conversacion(db, eventos[0]["conversacion_id"])
+
+    [consulta], _ = leer(session_factory)
+    assert (consulta.pregunta, consulta.contexto_pobre) == ("¿Que es CAP?", True)
 
 
 def test_borrar_un_documento_conserva_su_historial_con_el_nombre(db, llm, qdrant, session_factory):

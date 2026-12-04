@@ -19,6 +19,7 @@ from app.schema.types import (
     Mensaje,
     PorEstado,
     PorTipo,
+    PreguntaPobre,
     Salud,
     SaludQdrant,
     Trabajo,
@@ -54,7 +55,10 @@ def _estadisticas_desde_dict(e: dict) -> Estadisticas:
             menos_recuperados=[UsoDocumento(**x) for x in u["menos_recuperados"]],
         ),
         nunca_recuperados=[DocumentoIndexado(**x) for x in e["nunca_recuperados"]],
-        consultas=EstadisticasConsultas(**e["consultas"]),
+        consultas=EstadisticasConsultas(**{
+            **e["consultas"],
+            "pobres_recientes": [PreguntaPobre(**p) for p in e["consultas"]["pobres_recientes"]],
+        }),
     )
 
 

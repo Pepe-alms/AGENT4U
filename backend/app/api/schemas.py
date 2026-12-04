@@ -753,12 +753,22 @@ class EstadisticasUsoOut(BaseModel):
         description="Los menos usados de los que siguen indexados, sin repetir los de mas_recuperados.")
 
 
+class PreguntaPobreOut(BaseModel):
+    fecha: datetime.datetime
+    pregunta: str | None = Field(
+        description="Lo que escribio el usuario. null en consultas antiguas que no se pudieron emparejar.")
+    reescrituras: int
+    conversacion_id: int | None = Field(description="null si la conversacion ya no existe.")
+
+
 class EstadisticasConsultasOut(BaseModel):
     total: int
     contexto_pobre: int = Field(description="El grafo concluyo que el contexto no bastaba.")
     con_reescritura: int = Field(description="Necesitaron al menos una reescritura de la consulta.")
     registro_desde: datetime.datetime | None = Field(
         description="La primera consulta registrada, sin ventana. Antes no hay datos de uso.")
+    pobres_recientes: list[PreguntaPobreOut] = Field(
+        description="Las ultimas preguntas de la ventana que acabaron con contexto pobre (hasta `limite`).")
 
 
 class EstadisticasOut(BaseModel):

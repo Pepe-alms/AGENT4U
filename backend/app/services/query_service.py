@@ -139,6 +139,7 @@ def responder(db, query, conversacion_id, dense_embedder, sparse_embedder,
             registro.en_segundo_plano(
                 registro.registrar_respuesta,
                 conv_id,
+                query,
                 estado.get("chunks", []),
                 estado.get("contexto_pobre", False),
                 estado.get("intentos", 0),

@@ -14,11 +14,25 @@ import { obtenerConversacion } from '@/shared/api/conversaciones';
 import type { AjustesConsulta } from '@/shared/lib/consulta';
 import { guardarHiloActivo, leerHiloActivo } from '@/shared/lib/hiloActivo';
 import type { Fuente } from '@/shared/api/types';
-import { PARAM_PREGUNTA } from '@/routes';
+import { PARAM_CONVERSACION, PARAM_PREGUNTA } from '@/routes';
 
 /** La pregunta que la portada dejo en la URL, si la hay. */
 function leerPreguntaPendiente(): string | null {
   return new URLSearchParams(window.location.search).get(PARAM_PREGUNTA)?.trim() || null;
+}
+
+/**
+ * La conversacion que el sitio pide abrir en la URL, si la hay. Se quita de
+ * la URL al leerla: recargar despues tiene que reabrir el hilo activo, que
+ * para entonces ya es este, y no depender del enlace.
+ */
+function tomarConversacionPedida(): number | null {
+  const url = new URL(window.location.href);
+  const valor = Number(url.searchParams.get(PARAM_CONVERSACION));
+  if (!url.searchParams.has(PARAM_CONVERSACION)) return null;
+  url.searchParams.delete(PARAM_CONVERSACION);
+  window.history.replaceState(window.history.state, '', url);
+  return Number.isInteger(valor) && valor > 0 ? valor : null;
 }
 
 export type Conversacion = {
@@ -217,7 +231,8 @@ export function useConversacion(ajustes: AjustesConsulta): Conversacion {
     if (yaRestaurado.current || leerPreguntaPendiente()) return;
     yaRestaurado.current = true;
 
-    const ultimo = leerHiloActivo();
+    // La conversacion que pide el enlace manda sobre la ultima abierta.
+    const ultimo = tomarConversacionPedida() ?? leerHiloActivo();
     if (ultimo === null) return;
 
     void obtenerConversacion(ultimo)

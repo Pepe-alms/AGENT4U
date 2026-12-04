@@ -22,10 +22,10 @@ def indexado(db, nombre, tipo="pdf", fragmentos=3, cuando=None):
     return doc
 
 
-def respuesta(db, cuando, *fragmentos, pobre=False, reescrituras=0):
+def respuesta(db, cuando, *fragmentos, pobre=False, reescrituras=0, pregunta=None, conversacion=1):
     """fragmentos: (documento_id, nombre, score)."""
-    consulta = Consulta(conversacion_id=1, fecha=cuando, contexto_pobre=pobre,
-                        reescrituras=reescrituras, fragmentos=len(fragmentos))
+    consulta = Consulta(conversacion_id=conversacion, fecha=cuando, contexto_pobre=pobre,
+                        reescrituras=reescrituras, fragmentos=len(fragmentos), pregunta=pregunta)
     db.add(consulta)
     db.flush()
     db.add_all([Recuperacion(consulta_id=consulta.id, documento_id=d, nombre_documento=n, posicion=i,
@@ -41,7 +41,8 @@ def test_sistema_recien_montado(db):
                                "primero_indexado": None, "ultimo_indexado": None, "lista": []}
     assert e["uso"] == {"documentos_recuperados": 0, "mas_recuperados": [], "menos_recuperados": []}
     assert e["nunca_recuperados"] == []
-    assert e["consultas"] == {"total": 0, "contexto_pobre": 0, "con_reescritura": 0, "registro_desde": None}
+    assert e["consultas"] == {"total": 0, "contexto_pobre": 0, "con_reescritura": 0, "registro_desde": None,
+                              "pobres_recientes": []}
 
 
 def test_documentos_por_estado_por_tipo_y_cuando_entraron(db):
@@ -126,9 +127,11 @@ def test_la_ventana_cambia_el_uso_y_los_nunca_recuperados_pero_no_lo_indexado(db
     # Del que lleva mas tiempo indexado sin usarse al que menos.
     assert [x["id"] for x in semana["nunca_recuperados"]] == [b.id, nunca.id]
     assert [x["documento_id"] for x in semana["uso"]["mas_recuperados"]] == [a.id]
-    assert todo["consultas"] == {"total": 3, "contexto_pobre": 2, "con_reescritura": 1, "registro_desde": hace(40)}
-    assert semana["consultas"] == {"total": 1, "contexto_pobre": 0, "con_reescritura": 0,
-                                   "registro_desde": hace(40)}
+    assert {k: todo["consultas"][k] for k in ("total", "contexto_pobre", "con_reescritura", "registro_desde")} == {
+        "total": 3, "contexto_pobre": 2, "con_reescritura": 1, "registro_desde": hace(40)}
+    assert {k: semana["consultas"][k] for k in ("total", "contexto_pobre", "con_reescritura", "registro_desde")} == {
+        "total": 1, "contexto_pobre": 0, "con_reescritura": 0, "registro_desde": hace(40)}
+    assert semana["consultas"]["pobres_recientes"] == []
     assert semana["documentos"]["indexados"] == todo["documentos"]["indexados"] == 3
     assert semana["ventana"] == {"dias": 7, "desde": hace(7), "hasta": AHORA}
 
@@ -138,3 +141,25 @@ def test_un_documento_no_indexado_no_cuenta_como_nunca_recuperado(db):
     document_crud.marcar_duplicado(db, pendiente, 99)
 
     assert estadisticas.calcular(db, ahora=AHORA)["nunca_recuperados"] == []
+
+
+def test_las_ultimas_preguntas_con_contexto_pobre_de_la_ventana(db):
+    from app.db.crud import conversation as conversation_crud
+
+    viva = conversation_crud.crear_conversacion(db, titulo="t", usuario="local")
+    respuesta(db, hace(1), pobre=True, reescrituras=2, pregunta="¿Qué dice el RGPD?", conversacion=viva.id)
+    respuesta(db, hace(2), pregunta="¿Qué es CAP?", conversacion=viva.id)
+    respuesta(db, hace(3), pobre=True, pregunta="¿Horario de la biblioteca?", conversacion=99999)
+    respuesta(db, hace(4), pobre=True, pregunta=None)
+    respuesta(db, hace(20), pobre=True, pregunta="Fuera de la semana")
+
+    semana = estadisticas.calcular(db, dias=7, ahora=AHORA)["consultas"]["pobres_recientes"]
+    dos = estadisticas.calcular(db, dias=7, limite=2, ahora=AHORA)["consultas"]["pobres_recientes"]
+
+    assert semana == [
+        {"fecha": hace(1), "pregunta": "¿Qué dice el RGPD?", "reescrituras": 2, "conversacion_id": viva.id},
+        # La conversacion se borro: la pregunta sigue, sin enlace.
+        {"fecha": hace(3), "pregunta": "¿Horario de la biblioteca?", "reescrituras": 0, "conversacion_id": None},
+        {"fecha": hace(4), "pregunta": None, "reescrituras": 0, "conversacion_id": None},
+    ]
+    assert [p["pregunta"] for p in dos] == ["¿Qué dice el RGPD?", "¿Horario de la biblioteca?"]

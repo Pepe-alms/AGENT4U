@@ -14,7 +14,7 @@ ultimo documento borrado y su historial se le atribuiria al nuevo.
 
 import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.models.document import Base
@@ -31,6 +31,12 @@ class Consulta(Base):
     contexto_pobre: Mapped[bool] = mapped_column(Boolean)
     reescrituras: Mapped[int] = mapped_column(Integer)
     fragmentos: Mapped[int] = mapped_column(Integer)
+    # El texto de la pregunta tal como la escribio el usuario (no la
+    # reformulada). El texto y no el id del mensaje: borrar la conversacion
+    # borra sus mensajes en cascada, y la pregunta tiene que sobrevivir para
+    # saber que se pregunta y no esta en los documentos. null en las
+    # consultas anteriores a la 0007 que no se pudieron emparejar.
+    pregunta: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class Recuperacion(Base):
