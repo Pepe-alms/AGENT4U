@@ -14,6 +14,7 @@ import { Sitio, type HandleRuta } from '@/sitio/Sitio';
 const Inicio = lazy(() => import('@/sitio/paginas/Inicio'));
 const Arquitectura = lazy(() => import('@/sitio/paginas/Arquitectura'));
 const Tecnologias = lazy(() => import('@/sitio/paginas/Tecnologias'));
+const Estadisticas = lazy(() => import('@/sitio/paginas/Estadisticas'));
 const NoEncontrada = lazy(() => import('@/sitio/paginas/NoEncontrada'));
 // El visor solo lo descarga quien abre un documento.
 const VisorDocumento = lazy(() => import('@/features/visor/VisorDocumento'));
@@ -115,6 +116,11 @@ const router = createBrowserRouter([
         path: rutaPorId('tecnologias')!.path,
         element: diferida(Tecnologias),
         handle: handle('tecnologias'),
+      },
+      {
+        path: rutaPorId('estadisticas')!.path,
+        element: diferida(Estadisticas),
+        handle: handle('estadisticas'),
       },
       {
         path: '*',

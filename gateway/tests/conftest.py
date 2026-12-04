@@ -138,6 +138,35 @@ class FakeBackendClient:
                 return dict(c)
         raise BackendHttpError(404, "Conversación no encontrada")
 
+    # ── estadisticas ─────────────────────────────────────────────────
+
+    async def obtener_estadisticas(self, dias: int | None, limite: int) -> dict:
+        self.estadisticas_pedidas = (dias, limite)
+        if dias is not None and dias < 1:
+            raise BackendHttpError(422, "Ventana o limite fuera de rango.")
+        return {
+            "ventana": {"dias": dias, "desde": "2026-11-25T12:00:00" if dias else None,
+                        "hasta": "2026-12-02T12:00:00"},
+            "documentos": {
+                "total": 2, "por_estado": [{"estado": "indexado", "total": 1}, {"estado": "error", "total": 1}],
+                "por_tipo": [{"tipo": "fichero", "total": 2, "indexados": 1}],
+                "indexados": 1, "fragmentos": 12,
+                "primero_indexado": "2026-01-01T00:00:00", "ultimo_indexado": "2026-01-01T00:00:00",
+                "lista": [{"id": 1, "nombre": "cap.pdf", "tipo": "fichero", "fragmentos": 12,
+                           "indexado_en": "2026-01-01T00:00:00"}],
+            },
+            "uso": {
+                "documentos_recuperados": 2,
+                "mas_recuperados": [{"documento_id": 1, "nombre": "cap.pdf", "existe": True, "veces": 3,
+                                     "fragmentos": 5, "ultima_vez": "2026-12-01T10:00:00", "score_medio": 4.5}],
+                "menos_recuperados": [{"documento_id": None, "nombre": "viejo.pdf", "existe": False, "veces": 1,
+                                       "fragmentos": 1, "ultima_vez": "2026-11-30T10:00:00", "score_medio": None}],
+            },
+            "nunca_recuperados": [],
+            "consultas": {"total": 4, "contexto_pobre": 1, "con_reescritura": 2,
+                          "registro_desde": "2026-11-20T09:00:00"},
+        }
+
     # ── salud ────────────────────────────────────────────────────────
 
     async def salud(self) -> dict:

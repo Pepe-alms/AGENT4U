@@ -1,3 +1,4 @@
+import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,8 @@ def crear_documento(db: Session, origen: str, nombre: str, type: str,
 def marcar_indexado(db: Session, doc: Document, num_chunks: int) -> None:
     doc.state = "indexado"
     doc.num_chunks = num_chunks
+    if doc.indexado_en is None:
+        doc.indexado_en = datetime.datetime.now()
     doc.duplicado_de = None
     doc.sin_cambios = False
     doc.parecido_a = None

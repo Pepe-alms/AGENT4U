@@ -35,6 +35,7 @@ from sqlalchemy.engine import Connection, Engine
 from app.db.models.document import Base
 # El modelo de conversaciones registra sus tablas en el mismo Base al importarse.
 from app.db.models import conversation as _conversation_models  # noqa: F401
+from app.db.models import registro as _registro_models  # noqa: F401
 
 logger = logging.getLogger(__name__)
 

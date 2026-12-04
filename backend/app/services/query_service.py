@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from app.db.crud import conversation as conversation_crud
 from app.core.exceptions import ConversacionNoEncontrada
 from app.rag.streaming import responder_stream, traductor_evento
+from app.services import registro
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,8 @@ def pasos_del_grafo(grafo, entrada: dict, estado: dict) -> Iterator[str]:
     """Ejecuta el grafo y emite un evento 'paso' por cada nodo que termina.
 
     Rellena `estado` con lo que necesita `responder_stream` (los fragmentos y
-    los mensajes). Las excepciones de los nodos se propagan: decidir que hacer
+    los mensajes) y lo que se registra de la consulta (si el contexto acabo
+    siendo pobre y cuantas reescrituras hubo). Las excepciones de los nodos se propagan: decidir que hacer
     con ellas es cosa de quien llama.
 
     `updates` entrega el nombre del nodo que acaba de terminar junto con lo
@@ -61,9 +63,10 @@ def pasos_del_grafo(grafo, entrada: dict, estado: dict) -> Iterator[str]:
             ahora = time.perf_counter()
             actualizacion = actualizacion or {}
             # El estado completo se rehace a mano porque `updates` solo trae lo
-            # que cambio. Solo hacen falta dos claves, y cada una la escribe un
-            # unico nodo, asi que gana la ultima.
-            for clave in ("chunks", "messages"):
+            # que cambio. Cada clave la escribe un unico nodo (intentos, dos:
+            # reformular la pone a 0 y reescribir la sube), asi que gana la
+            # ultima, que es la que vale.
+            for clave in ("chunks", "messages", "contexto_pobre", "intentos"):
                 if clave in actualizacion:
                     estado[clave] = actualizacion[clave]
 
@@ -122,11 +125,23 @@ def responder(db, query, conversacion_id, dense_embedder, sparse_embedder,
             yield traductor_evento("error", {"mensaje": str(e)})
             return
 
-        yield from responder_stream(
-            messages=estado.get("messages", []),
-            conversacion_id=conv_id,
-            model=model,
-            chunks=estado.get("chunks", []),
-        )
+        try:
+            yield from responder_stream(
+                messages=estado.get("messages", []),
+                conversacion_id=conv_id,
+                model=model,
+                chunks=estado.get("chunks", []),
+            )
+        finally:
+            # Con el grafo terminado, estos fragmentos son los que el modelo
+            # recibe. Se registra al acabar el stream (tambien si el modelo
+            # fallo o el cliente se fue), en otro hilo y con otra sesion.
+            registro.en_segundo_plano(
+                registro.registrar_respuesta,
+                conv_id,
+                estado.get("chunks", []),
+                estado.get("contexto_pobre", False),
+                estado.get("intentos", 0),
+            )
 
     return generar()

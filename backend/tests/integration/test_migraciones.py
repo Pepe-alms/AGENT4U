@@ -183,3 +183,23 @@ def test_la_0004_marca_como_una_pagina_las_urls_que_ya_habia(motor):
     with motor.connect() as c:
         filas = c.execute(text("SELECT id, alcance, enlaces_no_seguidos, sin_cambios FROM documents ORDER BY id")).all()
     assert [tuple(f) for f in filas] == [(1, "una-pagina", None, 0), (2, None, None, 0)]
+
+
+def test_la_0006_da_fecha_de_indexacion_a_los_indexados_que_ya_habia(motor):
+    from alembic import command
+
+    from app.db.migrar import _config
+
+    with motor.begin() as c:
+        command.upgrade(_config(c), "0005")
+        c.execute(text(
+            "INSERT INTO documents (id, origin, name, type, user, created_at, state, num_chunks, sin_cambios) VALUES "
+            "(1, '/docs/a.pdf', 'a.pdf', 'pdf', 'local', '2026-01-01 10:00:00', 'indexado', 3, 0), "
+            "(2, '/docs/b.pdf', 'b.pdf', 'pdf', 'local', '2026-01-02 10:00:00', 'error', 0, 0)"
+        ))
+
+    migrar(motor)
+
+    with motor.connect() as c:
+        filas = c.execute(text("SELECT id, indexado_en FROM documents ORDER BY id")).all()
+    assert [tuple(f) for f in filas] == [(1, "2026-01-01 10:00:00"), (2, None)]

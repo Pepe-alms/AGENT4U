@@ -162,7 +162,7 @@ Agent4U/
 │   ├── src/
 │   │   ├── routes.ts              # el mapa de rutas: de aquí salen nav, pie, migas y las pruebas
 │   │   ├── app/                   # la aplicación del agente (/app)
-│   │   ├── sitio/                 # el sitio editorial (/), con sus páginas y datos
+│   │   ├── sitio/                 # el sitio editorial (/): inicio, arquitectura, tecnologías y estadísticas
 │   │   ├── features/              # chat, documentos, visor de documentos, conversaciones, ajustes, comandos, salud
 │   │   └── shared/                # api (incluye el cliente GraphQL), hooks, lib, ui y tokens de estilo
 │   ├── pruebas-e2e/               # Playwright: Chromium y WebKit, con un backend+gateway falso
@@ -270,7 +270,7 @@ APP_LLM_MODEL=gemini/gemini-flash-lite-latest
 
 ## Uso de la API
 
-Con el servidor arrancado, FastAPI expone el contrato completo en `/docs` (Swagger UI) y `/redoc`. Además de los dos que se describen aquí hay `POST /indexar-url`, `POST /indexar-fichero` (subida `multipart`), `GET /trabajos/{job_id}`, `GET`/`DELETE /documentos`, `GET /documentos/{id}/contenido` (el texto completo que extrajo Docling), `POST /documentos/{id}/resolver` (qué hacer con un documento casi igual a otro), `/conversaciones`, `GET /ajustes` y `/health`. El frontend no llama a estos endpoints directamente: pasa por el gateway.
+Con el servidor arrancado, FastAPI expone el contrato completo en `/docs` (Swagger UI) y `/redoc`. Además de los dos que se describen aquí hay `POST /indexar-url`, `POST /indexar-fichero` (subida `multipart`), `GET /trabajos/{job_id}`, `GET`/`DELETE /documentos`, `GET /documentos/{id}/contenido` (el texto completo que extrajo Docling), `POST /documentos/{id}/resolver` (qué hacer con un documento casi igual a otro), `/conversaciones`, `GET /estadisticas` (qué hay indexado y qué documentos llegan al modelo al responder), `GET /ajustes` y `/health`. El frontend no llama a estos endpoints directamente: pasa por el gateway.
 
 ### `POST /indexar`
 

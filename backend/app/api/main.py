@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.lifespan import lifespan
-from app.api.routers import conversations, documents, health, indexation, jobs, query
+from app.api.routers import conversations, documents, estadisticas, health, indexation, jobs, query
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(
@@ -19,3 +19,4 @@ app.include_router(indexation.router)
 app.include_router(jobs.router)
 app.include_router(documents.router)
 app.include_router(conversations.router)
+app.include_router(estadisticas.router)

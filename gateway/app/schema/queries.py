@@ -9,12 +9,21 @@ from app.schema.types import (
     ConversacionDetalle,
     ConversacionResumen,
     Documento,
+    DocumentoIndexado,
     DocumentoRelacionado,
+    Estadisticas,
+    EstadisticasConsultas,
+    EstadisticasDocumentos,
+    EstadisticasUso,
     Fuente,
     Mensaje,
+    PorEstado,
+    PorTipo,
     Salud,
     SaludQdrant,
     Trabajo,
+    UsoDocumento,
+    Ventana,
 )
 
 
@@ -26,6 +35,26 @@ def _mensaje_desde_dict(m: dict) -> Mensaje:
         contenido=m["contenido"],
         fuentes=[Fuente(**f) for f in fuentes] if fuentes is not None else None,
         creado_en=m["creado_en"],
+    )
+
+
+def _estadisticas_desde_dict(e: dict) -> Estadisticas:
+    d, u = e["documentos"], e["uso"]
+    return Estadisticas(
+        ventana=Ventana(**e["ventana"]),
+        documentos=EstadisticasDocumentos(**{
+            **d,
+            "por_estado": [PorEstado(**x) for x in d["por_estado"]],
+            "por_tipo": [PorTipo(**x) for x in d["por_tipo"]],
+            "lista": [DocumentoIndexado(**x) for x in d["lista"]],
+        }),
+        uso=EstadisticasUso(
+            documentos_recuperados=u["documentos_recuperados"],
+            mas_recuperados=[UsoDocumento(**x) for x in u["mas_recuperados"]],
+            menos_recuperados=[UsoDocumento(**x) for x in u["menos_recuperados"]],
+        ),
+        nunca_recuperados=[DocumentoIndexado(**x) for x in e["nunca_recuperados"]],
+        consultas=EstadisticasConsultas(**e["consultas"]),
     )
 
 
@@ -91,6 +120,17 @@ class Query:
             actualizada_en=data["actualizada_en"],
             mensajes=[_mensaje_desde_dict(m) for m in data["mensajes"]],
         )
+
+    @strawberry.field
+    async def estadisticas(self, info: Info, dias: int | None = None, limite: int = 10) -> Estadisticas:
+        """Que hay indexado y que usa el RAG. `dias` limita el uso a los
+        ultimos N dias (null = todo); lo indexado es siempre lo de ahora."""
+        client = info.context["client"]
+        try:
+            data = await client.obtener_estadisticas(dias, limite)
+        except BackendHttpError as e:
+            raise error_backend(e)
+        return _estadisticas_desde_dict(data)
 
     @strawberry.field
     async def salud(self, info: Info) -> Salud:
